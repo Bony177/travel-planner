@@ -1,0 +1,52 @@
+
+from pydantic import BaseModel, Field, field_validator
+from typing import Literal
+
+
+class TripPreferences(BaseModel):
+
+    destination: str | None = Field(
+        description="Trip destination. Use null if missing or unclear."
+    )
+
+    duration_days: int | None = Field(
+        description="Number of trip days. Use null if not specified."
+    )
+
+    budget: float | None = Field(
+        description="Total budget in INR. Use null if not specified."
+    )
+
+    interests: list[str] = Field(
+        description="User interests and activities. Use an empty list if none are specified."
+    )
+
+    travel_style: Literal[
+        "relaxed", "balanced", "packed"
+    ] | None = Field(
+        description="Travel pace. Use null if it cannot be determined."
+    )
+
+    travel_preference: Literal[
+        "minimal", "moderate", "flexible"
+    ] | None = Field(
+        description="Travel distance preference. Use null if not specified."
+    )
+
+    traveller_count: int | None = Field(
+        description="Number of travellers. Use null if not specified."
+    )
+
+    @field_validator("duration_days", "traveller_count")
+    @classmethod
+    def validate_positive_numbers(cls, value):
+        if value is not None and value <= 0:
+            raise ValueError("Value must be greater than zero.")
+        return value
+
+    @field_validator("budget")
+    @classmethod
+    def validate_budget(cls, value):
+        if value is not None and value < 0:
+            raise ValueError("Budget cannot be negative.")
+        return value
