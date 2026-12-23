@@ -51,10 +51,14 @@ def estimate_visit_duration(categories):
 
     return 60
 
+
 def search_attractions(destination: str):
 
     if not GOOGLE_MAPS_API_KEY:
         raise ValueError("Google Maps API key is missing!")
+
+    if not destination or not destination.strip():
+        raise ValueError("Destination cannot be empty.")
 
     headers = {
         "Content-Type": "application/json",
@@ -73,7 +77,7 @@ def search_attractions(destination: str):
     }
 
     payload = {
-        "textQuery": f"tourist attractions in {destination}",
+        "textQuery": f"tourist attractions in {destination.strip()}",
         "pageSize": 20
     }
 
@@ -96,7 +100,7 @@ def search_attractions(destination: str):
         categories = place.get("types", [])
 
         attraction = {
-            # Google information
+            # Google Places information
             "place_id": place.get("id"),
             "name": place.get("displayName", {}).get("text"),
             "address": place.get("formattedAddress"),
@@ -124,5 +128,28 @@ def search_attractions(destination: str):
         }
 
         attractions.append(attraction)
+
+    # -----------------------------------------
+    # ATLAS DATA QUALITY DEBUGGING
+    # -----------------------------------------
+
+    print("\n" + "=" * 80)
+    print(f"GOOGLE PLACES RESULTS: {destination}")
+    print(f"TOTAL RESULTS: {len(attractions)}")
+    print("=" * 80)
+
+    for attraction in attractions:
+
+        print(f"\nName: {attraction['name']}")
+        print(f"Place ID: {attraction['place_id']}")
+        print(f"Address: {attraction['address']}")
+        print(f"Categories: {attraction['category']}")
+        print(
+            f"Coordinates: "
+            f"{attraction['latitude']}, "
+            f"{attraction['longitude']}"
+        )
+
+    print("\n" + "=" * 80)
 
     return attractions

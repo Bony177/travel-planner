@@ -1,7 +1,8 @@
 from app.agents.travel_agent import run_agent
 
-
 run_agent(
-    "I want to plan a 3-day trip to Munnar. "
-    "Find the attractions and group nearby locations."
+    "Plan a 3-day trip to Munnar. "
+    "Find real attractions, group nearby locations, "
+    "and allocate them across the 3 days. "
+    "Use a maximum sightseeing limit of 360 minutes per day."
 )

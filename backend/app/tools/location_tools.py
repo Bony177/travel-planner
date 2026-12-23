@@ -11,27 +11,30 @@ def search_attractions_tool(destination: str) -> list[dict]:
 
     return search_attractions(destination)
 
+
 def group_locations_tool(
     locations: list[dict],
     radius_km: float = 5,
-    min_samples: int = 2
+    min_samples: int = 2,
+    max_cluster_diameter_km: float = 3
 ) -> dict:
     """
-    Group a list of travel attractions based on geographical proximity.
+    Group attractions based on geographical proximity.
 
     Args:
-        locations: List of attractions containing latitude and longitude.
-        radius_km: Maximum geographical neighbourhood distance in kilometres.
-        min_samples: Minimum number of nearby attractions needed to form a cluster.
+        locations: Attractions containing latitude and longitude.
+        radius_km: DBSCAN neighbourhood distance in kilometres.
+        min_samples: Minimum nearby attractions required for a DBSCAN cluster.
+        max_cluster_diameter_km: Maximum pairwise distance allowed
+            inside each final cluster.
 
     Returns:
         Dictionary containing geographical clusters and unlocated attractions.
     """
 
-    result = group_locations(
+    return group_locations(
         locations=locations,
         radius_km=radius_km,
-        min_samples=min_samples
+        min_samples=min_samples,
+        max_cluster_diameter_km=max_cluster_diameter_km
     )
-
-    return result
