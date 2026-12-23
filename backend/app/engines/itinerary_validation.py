@@ -7,7 +7,8 @@ def validate_itinerary(
     day_schedules,
     budget_result=None,
     user_budget=None,
-    opening_hours_results=None
+    opening_hours_results=None,
+    travel_limit_minutes=None,
 ):
     """
     Validate the generated ATLAS itinerary.
@@ -45,6 +46,17 @@ def validate_itinerary(
     warnings = []
 
     opening_hours_results = opening_hours_results or []
+    checks = {
+        "no_overlapping_activities": True,
+        "arrival_before_departure": True,
+        "travel_durations_valid": True,
+        "sightseeing_durations_valid": True,
+        "opening_hours_valid": True,
+        "daily_limit_valid": True,
+        "all_attractions_accounted_for": True,
+        "no_duplicate_attractions": True,
+        "route_data_complete": True,
+    }
 
     # --------------------------------------------------
     # 1. VALIDATE ATTRACTION ALLOCATION
@@ -86,7 +98,7 @@ def validate_itinerary(
     for day in allocation_result.get("days", []):
 
         day_number = day["day"]
-        visit_minutes = day["total_visit_minutes"]
+        visit_minutes = day.get("total_visit_minutes", 0)
 
         if visit_minutes > daily_limit:
             errors.append({
@@ -96,6 +108,7 @@ def validate_itinerary(
                 "actual_minutes": visit_minutes,
                 "allowed_minutes": daily_limit
             })
+            checks["daily_limit_valid"] = False
 
         if day.get("exceeds_daily_limit", False):
             errors.append({
@@ -103,6 +116,7 @@ def validate_itinerary(
                 "day": day_number,
                 "message": "Allocation engine flagged this day."
             })
+            checks["daily_limit_valid"] = False
 
     # --------------------------------------------------
     # 3. VALIDATE DAILY SCHEDULES
@@ -125,6 +139,9 @@ def validate_itinerary(
 
         previous_end = None
         visits = []
+        visit_identifiers = []
+        daily_sightseeing = 0
+        daily_travel = 0
 
         for activity in activities:
 
@@ -154,21 +171,109 @@ def validate_itinerary(
                     "message": "Activity has an invalid time range.",
                     "activity": activity
                 })
+                checks["arrival_before_departure"] = False
                 continue
 
-            # Activities should follow one another.
-            if previous_end is not None and start != previous_end:
+            if previous_end is not None and start < previous_end:
                 errors.append({
                     "type": "chronology",
                     "day": day_number,
-                    "message": "Schedule contains a gap or overlap.",
+                    "message": "Schedule contains overlapping activities.",
                     "activity": activity
                 })
+                checks["no_overlapping_activities"] = False
 
             previous_end = end
 
             if activity_type == "visit":
                 visits.append(activity)
+                identifier = activity.get("place_id") or activity.get("location")
+                if identifier:
+                    visit_identifiers.append(identifier)
+                duration = activity.get("duration_minutes")
+                if duration is not None:
+                    try:
+                        duration = float(duration)
+                    except (TypeError, ValueError):
+                        duration = -1
+                    if duration <= 0:
+                        errors.append({
+                            "type": "sightseeing",
+                            "day": day_number,
+                            "message": "Sightseeing duration is invalid.",
+                            "activity": activity,
+                        })
+                        checks["sightseeing_durations_valid"] = False
+                    else:
+                        daily_sightseeing += duration
+                else:
+                    errors.append({
+                        "type": "sightseeing",
+                        "day": day_number,
+                        "message": "Sightseeing duration is missing.",
+                        "activity": activity,
+                    })
+                    checks["sightseeing_durations_valid"] = False
+
+            elif activity_type == "travel":
+                duration = activity.get("duration_minutes")
+                if duration is not None:
+                    try:
+                        duration = float(duration)
+                    except (TypeError, ValueError):
+                        duration = -1
+                    if duration < 0:
+                        errors.append({
+                            "type": "travel",
+                            "day": day_number,
+                            "message": "Travel duration is invalid.",
+                            "activity": activity,
+                        })
+                        checks["travel_durations_valid"] = False
+                    else:
+                        daily_travel += duration
+                else:
+                    errors.append({
+                        "type": "travel",
+                        "day": day_number,
+                        "message": "Travel duration is missing.",
+                        "activity": activity,
+                    })
+                    checks["travel_durations_valid"] = False
+
+        if travel_limit_minutes is not None and daily_travel > travel_limit_minutes:
+            errors.append({
+                "type": "travel_limit",
+                "day": day_number,
+                "message": "Daily travel limit exceeded.",
+                "actual_minutes": daily_travel,
+                "allowed_minutes": travel_limit_minutes,
+            })
+            checks["daily_limit_valid"] = False
+
+        schedule_limit = allocation_result.get("daily_limit_minutes")
+        if schedule_limit is not None and daily_sightseeing > schedule_limit:
+            errors.append({
+                "type": "daily_limit",
+                "day": day_number,
+                "message": "Scheduled daily sightseeing limit exceeded.",
+                "actual_minutes": daily_sightseeing,
+                "allowed_minutes": schedule_limit,
+            })
+            checks["daily_limit_valid"] = False
+
+        duplicate_names = sorted({
+            identifier for identifier in visit_identifiers
+            if visit_identifiers.count(identifier) > 1
+        })
+        if duplicate_names:
+            errors.append({
+                "type": "duplicate",
+                "day": day_number,
+                "message": "Duplicate attractions appear in the schedule.",
+                "attractions": duplicate_names,
+            })
+            checks["no_duplicate_attractions"] = False
 
         # --------------------------------------------------
         # 4. VALIDATE TRAVEL CONTINUITY
@@ -208,6 +313,49 @@ def validate_itinerary(
                     "from": origin,
                     "to": destination
                 })
+                checks["route_data_complete"] = False
+
+        travel_count = sum(
+            1 for activity in activities
+            if activity.get("type") == "travel"
+        )
+        if len(visits) > 1 and travel_count != len(visits) - 1:
+            errors.append({
+                "type": "route",
+                "day": day_number,
+                "message": "Missing or incomplete route data.",
+                "expected_travel_segments": len(visits) - 1,
+                "actual_travel_segments": travel_count,
+            })
+            checks["route_data_complete"] = False
+
+    allocated_names = []
+    for day in allocation_result.get("days", []):
+        for location in day.get("locations", []):
+            identifier = location.get("place_id") or location.get("name")
+            if identifier:
+                allocated_names.append(identifier)
+
+    scheduled_names = []
+    for day_data in day_schedules:
+        schedule_result = day_data.get("schedule_result", {})
+        for activity in schedule_result.get("schedule", []):
+            if activity.get("type") == "visit":
+                identifier = activity.get("place_id") or activity.get("location")
+                if identifier:
+                    scheduled_names.append(identifier)
+
+    missing_names = []
+    for identifier in allocated_names:
+        if identifier not in scheduled_names:
+            missing_names.append(identifier)
+    if missing_names:
+        errors.append({
+            "type": "coverage",
+            "message": "Allocated attractions are missing from the schedule.",
+            "attractions": missing_names,
+        })
+        checks["all_attractions_accounted_for"] = False
 
     # --------------------------------------------------
     # 5. VALIDATE OPENING HOURS RESULTS
@@ -227,6 +375,7 @@ def validate_itinerary(
             })
 
         if not result.get("is_valid", True):
+            checks["opening_hours_valid"] = False
             # Opening-hours violations are warnings,
             # not automatic structural failures.
             if not result.get("warnings"):
@@ -277,5 +426,6 @@ def validate_itinerary(
         "error_count": len(errors),
         "warning_count": len(warnings),
         "errors": errors,
-        "warnings": warnings
+        "warnings": warnings,
+        "checks": checks,
     }

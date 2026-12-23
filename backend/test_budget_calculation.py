@@ -1,71 +1,103 @@
+import pytest
 
-from app.engines.budget_calculation import calculate_trip_budget
-
-
-print("\nATLAS — BUDGET CALCULATION TEST")
-print("=" * 50)
-
-# Sample trip: 2 travellers, 3 days, 2 nights
-
-attractions = [
-    {
-        "name": "Museum A",
-        "estimated_cost": 100,
-        "cost_source": "actual"
-    },
-    {
-        "name": "Water Park",
-        "estimated_cost": 300,
-        "cost_source": "estimated"
-    },
-    {
-        "name": "Museum B",
-        "estimated_cost": None,
-        "cost_source": "unavailable"
-    }
-]
-
-result = calculate_trip_budget(
-    travellers=2,
-    days=3,
-    nights=2,
-    food_preference="standard",
-    accommodation_preference="standard",
-    rooms=1,
-    distance_km=300,
-    mileage_kmpl=15,
-    fuel_price_per_litre=105,
-    parking_and_tolls=300,
-    attractions=attractions
+from app.engines.budget_calculation import (
+    calculate_attraction_cost,
+    calculate_trip_budget,
 )
 
-print("\nTRIP DETAILS")
-print("-" * 50)
-print("Travellers:", result["travellers"])
-print("Days:", result["days"])
-print("Nights:", result["nights"])
 
-print("\nEXPENSE BREAKDOWN")
-print("-" * 50)
-
-for category, details in result["breakdown"].items():
-
-    print(
-        f'{category.upper()}: '
-        f'₹{details["amount"]}'
+def test_single_traveller_budget_with_zero_and_missing_attractions():
+    attractions = [
+        {"name": "Free Park", "estimated_cost": 0, "cost_source": "actual"},
+        {"name": "Museum", "estimated_cost": None, "cost_source": "unavailable"},
+    ]
+    result = calculate_trip_budget(
+        travellers=1,
+        days=2,
+        nights=1,
+        attractions=attractions,
+        user_budget=5000,
     )
+    assert result["traveller_count"] == 1
+    assert result["category_totals"]["attractions"] == 0
+    assert result["unknown_attraction_prices"] == 1
+    assert result["cost_warnings"]
+    assert result["is_within_budget"]
 
-    if category == "attractions":
-        for attraction in details["details"]:
-            print(
-                f'  {attraction["name"]}: '
-                f'{attraction["amount"]}'
-                f' | {attraction["source"]}'
-            )
 
-print("\nFINAL SUMMARY")
-print("-" * 50)
-print("Total trip cost: ₹", result["total_estimated_cost"])
-print("Unknown attraction prices:", result["unknown_attraction_prices"])
-print("Fully priced:", result["is_fully_priced"])
+def test_multiple_travellers_and_attraction_costs():
+    attractions = [{"name": "Zoo", "estimated_cost": 100, "cost_source": "actual"}]
+    result = calculate_trip_budget(
+        travellers=3,
+        days=1,
+        nights=0,
+        attractions=attractions,
+        food_cost_per_person=500,
+        accommodation_cost_per_room=1000,
+    )
+    assert result["category_totals"]["attractions"] == 300
+    assert result["category_totals"]["food"] == 1500
+    assert result["category_totals"]["accommodation"] == 0
 
+
+def test_accommodation_food_transport_and_other_expenses():
+    result = calculate_trip_budget(
+        travellers=2,
+        days=3,
+        nights=2,
+        food_cost_per_person=400,
+        accommodation_cost_per_room=1500,
+        transport_cost=2000,
+        parking_and_tolls=300,
+        other_expenses=500,
+    )
+    assert result["category_totals"]["food"] == 2400
+    assert result["category_totals"]["accommodation"] == 3000
+    assert result["category_totals"]["transport"] == 2300
+    assert result["category_totals"]["other"] == 500
+
+
+def test_budget_remaining_and_exceeded():
+    remaining = calculate_trip_budget(
+        travellers=1,
+        days=1,
+        nights=0,
+        transport_cost=100,
+        user_budget=2000,
+    )
+    exceeded = calculate_trip_budget(
+        travellers=2,
+        days=3,
+        nights=2,
+        transport_cost=100,
+        user_budget=100,
+    )
+    assert remaining["is_within_budget"]
+    assert remaining["remaining_budget"] >= 0
+    assert not exceeded["is_within_budget"]
+    assert exceeded["remaining_budget"] < 0
+    assert exceeded["cost_warnings"]
+
+
+def test_missing_attraction_cost_is_explicit():
+    result = calculate_attraction_cost(
+        [{"name": "Unknown", "estimated_cost": None, "cost_source": "unavailable"}],
+        travellers=2,
+    )
+    assert result["amount"] == 0
+    assert result["unknown_count"] == 1
+    assert result["breakdown"][0]["amount"] is None
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"travellers": 0, "days": 1, "nights": 0}, "Travellers"),
+        ({"travellers": 1, "days": 0, "nights": 0}, "Days"),
+        ({"travellers": 1, "days": 1, "nights": -1}, "Nights"),
+        ({"travellers": 1, "days": 1, "nights": 0, "user_budget": -1}, "budget"),
+    ],
+)
+def test_invalid_budget_inputs_are_rejected(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        calculate_trip_budget(**kwargs)

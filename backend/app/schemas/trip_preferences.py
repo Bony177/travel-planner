@@ -6,34 +6,41 @@ from typing import Literal
 class TripPreferences(BaseModel):
 
     destination: str | None = Field(
+        default=None,
         description="Trip destination. Use null if missing or unclear."
     )
 
     duration_days: int | None = Field(
+        default=None,
         description="Number of trip days. Use null if not specified."
     )
 
     budget: float | None = Field(
+        default=None,
         description="Total budget in INR. Use null if not specified."
     )
 
     interests: list[str] = Field(
+        default_factory=list,
         description="User interests and activities. Use an empty list if none are specified."
     )
 
     travel_style: Literal[
         "relaxed", "balanced", "packed"
     ] | None = Field(
+        default=None,
         description="Travel pace. Use null if it cannot be determined."
     )
 
     travel_preference: Literal[
         "minimal", "moderate", "flexible"
     ] | None = Field(
+        default=None,
         description="Travel distance preference. Use null if not specified."
     )
 
     traveller_count: int | None = Field(
+        default=None,
         description="Number of travellers. Use null if not specified."
     )
 

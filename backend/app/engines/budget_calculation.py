@@ -169,7 +169,12 @@ def calculate_trip_budget(
     fuel_price_per_litre=105,
     parking_and_tolls=0,
     other_transport_cost=0,
-    attractions=None
+    attractions=None,
+    user_budget=None,
+    food_cost_per_person=None,
+    accommodation_cost_per_room=None,
+    transport_cost=None,
+    other_expenses=0,
 ):
     """
     Calculate the complete estimated trip budget.
@@ -195,25 +200,66 @@ def calculate_trip_budget(
 
     if parking_and_tolls < 0 or other_transport_cost < 0:
         raise ValueError("Transport expenses cannot be negative")
+    if other_expenses < 0:
+        raise ValueError("Other expenses cannot be negative")
+    if user_budget is not None and user_budget < 0:
+        raise ValueError("User budget cannot be negative")
 
     # Calculate individual expenses
-    food = calculate_food_cost(
-        travellers,
-        days,
-        food_preference
-    )
+    if food_cost_per_person is not None:
+        if food_cost_per_person < 0:
+            raise ValueError("Food cost cannot be negative")
+        food = {
+            "amount": travellers * days * food_cost_per_person,
+            "source": "estimated",
+            "details": {
+                "travellers": travellers,
+                "days": days,
+                "daily_rate_per_person": food_cost_per_person,
+            },
+        }
+    else:
+        food = calculate_food_cost(
+            travellers,
+            days,
+            food_preference
+        )
 
-    accommodation = calculate_accommodation_cost(
-        nights,
-        rooms,
-        accommodation_preference
-    )
+    if accommodation_cost_per_room is not None:
+        if accommodation_cost_per_room < 0:
+            raise ValueError("Accommodation cost cannot be negative")
+        accommodation = {
+            "amount": nights * rooms * accommodation_cost_per_room,
+            "source": "estimated",
+            "details": {
+                "nights": nights,
+                "rooms": rooms,
+                "nightly_rate_per_room": accommodation_cost_per_room,
+            },
+        }
+    else:
+        accommodation = calculate_accommodation_cost(
+            nights,
+            rooms,
+            accommodation_preference
+        )
 
-    fuel = calculate_fuel_cost(
-        distance_km,
-        mileage_kmpl,
-        fuel_price_per_litre
-    )
+    if transport_cost is not None:
+        if transport_cost < 0:
+            raise ValueError("Transport cost cannot be negative")
+        fuel = {
+            "amount": 0,
+            "source": "unavailable",
+            "details": {
+                "provided_transport_cost": transport_cost,
+            },
+        }
+    else:
+        fuel = calculate_fuel_cost(
+            distance_km,
+            mileage_kmpl,
+            fuel_price_per_litre
+        )
 
     attraction_result = calculate_attraction_cost(
         attractions or [],
@@ -221,11 +267,18 @@ def calculate_trip_budget(
     )
 
     # Transportation expenses
-    transport_amount = (
-        fuel["amount"]
-        + parking_and_tolls
-        + other_transport_cost
-    )
+    if transport_cost is not None:
+        transport_amount = (
+            transport_cost
+            + parking_and_tolls
+            + other_transport_cost
+        )
+    else:
+        transport_amount = (
+            fuel["amount"]
+            + parking_and_tolls
+            + other_transport_cost
+        )
 
     # Calculate the known trip cost
     total = (
@@ -233,6 +286,7 @@ def calculate_trip_budget(
         + accommodation["amount"]
         + transport_amount
         + attraction_result["amount"]
+        + other_expenses
     )
 
     breakdown = {
@@ -248,7 +302,7 @@ def calculate_trip_budget(
         },
         "transport": {
             "amount": round(transport_amount, 2),
-            "source": "calculated_and_estimated",
+            "source": "supplied_and_estimated" if transport_cost is not None else "calculated_and_estimated",
             "details": {
                 "fuel": fuel,
                 "parking_and_tolls": parking_and_tolls,
@@ -261,16 +315,48 @@ def calculate_trip_budget(
             "known_prices": attraction_result["known_count"],
             "unknown_prices": attraction_result["unknown_count"],
             "details": attraction_result["breakdown"]
-        }
+        },
+        "other": {
+            "amount": round(other_expenses, 2),
+            "source": "estimated" if other_expenses else "calculated",
+            "details": {"provided_other_expenses": other_expenses},
+        },
     }
+
+    category_totals = {
+        category: round(details["amount"], 2)
+        for category, details in breakdown.items()
+    }
+
+    remaining_budget = None
+    is_within_budget = True
+    if user_budget is not None:
+        remaining_budget = round(user_budget - total, 2)
+        is_within_budget = remaining_budget >= 0
+
+    cost_warnings = []
+    if attraction_result["unknown_count"] > 0:
+        cost_warnings.append(
+            f"{attraction_result['unknown_count']} attraction ticket price(s) are unavailable."
+        )
+    if transport_cost is not None:
+        cost_warnings.append("Transportation uses a supplied estimate.")
+    if is_within_budget is False:
+        cost_warnings.append("Estimated trip cost exceeds the user's budget.")
 
     return {
         "currency": "INR",
         "travellers": travellers,
+        "traveller_count": travellers,
         "days": days,
         "nights": nights,
         "total_estimated_cost": round(total, 2),
         "breakdown": breakdown,
+        "category_totals": category_totals,
+        "user_budget": user_budget,
+        "remaining_budget": remaining_budget,
+        "is_within_budget": is_within_budget,
+        "cost_warnings": cost_warnings,
         "unknown_attraction_prices": attraction_result["unknown_count"],
         "is_fully_priced": attraction_result["unknown_count"] == 0
     }

@@ -1,57 +1,127 @@
 
-from app.engines.location_enrichment import search_attractions
-from app.engines.location_grouping import group_locations
-from app.engines.day_allocation import allocate_days
-from app.engines.route_optimization import optimize_day_route
+import os
+from unittest.mock import Mock
+
+import pytest
+
+from app.engines.route_optimization import optimize_day_route, parse_duration
 
 
-print("\nATLAS — ROUTE OPTIMISATION TEST")
-print("=" * 50)
+LOCATIONS = [
+    {"place_id": "a", "name": "Museum A", "latitude": 9.5916, "longitude": 76.5222},
+    {"place_id": "b", "name": "Museum B", "latitude": 9.6040, "longitude": 76.5370},
+    {"place_id": "c", "name": "Museum C", "latitude": 9.6180, "longitude": 76.5490},
+]
 
-# 1. Retrieve attractions.
-attractions = search_attractions("Kottayam")
 
-# 2. Group attractions geographically.
-grouping_result = group_locations(attractions)
+def _mock_response(route):
+    response = Mock()
+    response.ok = True
+    response.status_code = 200
+    response.text = ""
+    response.json.return_value = {"routes": [route]}
+    return response
 
-# 3. Allocate attractions across five days.
-allocation_result = allocate_days(
-    grouping_result,
-    number_of_days=5,
-    daily_limit_minutes=360
-)
 
-# 4. Optimise each day's route.
-for day in allocation_result["days"]:
+def test_empty_locations_are_rejected():
+    with pytest.raises(ValueError, match="No locations"):
+        optimize_day_route([])
 
-    print(f"\nDAY {day['day']} — ROUTE")
-    print("-" * 50)
 
-    route = optimize_day_route(day["locations"])
+def test_single_attraction_requires_no_api_request():
+    http_post = Mock()
+    result = optimize_day_route([LOCATIONS[0]], api_key="test-key", http_post=http_post)
 
-    print("\nOptimised visiting order:")
+    assert result["ordered_locations"] == [LOCATIONS[0]]
+    assert result["legs"] == []
+    assert result["total_distance_km"] == 0
+    assert result["total_travel_minutes"] == 0
+    http_post.assert_not_called()
 
-    for index, location in enumerate(
-        route["ordered_locations"], start=1
-    ):
-        print(f"{index}. {location['name']}")
 
-    print("\nIndividual travel segments:")
+def test_missing_coordinates_are_rejected():
+    locations = [
+        {"place_id": "a", "name": "Museum A", "latitude": None, "longitude": 76.52},
+        {"place_id": "b", "name": "Museum B", "latitude": 9.60, "longitude": 76.53},
+    ]
+    with pytest.raises(ValueError, match="Missing coordinates"):
+        optimize_day_route(locations, api_key="test-key")
 
-    for leg in route["legs"]:
 
-        print(
-            f"{leg['from']} -> {leg['to']}"
-            f" | {leg['distance_km']} km"
-            f" | {leg['travel_minutes']} mins"
-        )
-
-    print("\nRoute summary:")
-    print(f"Total distance: {route['total_distance_km']} km")
-    print(
-        f"Total travel time: "
-        f"{route['total_travel_minutes']} minutes"
+def test_duplicate_place_ids_do_not_appear_twice():
+    route = {
+        "legs": [
+            {"distanceMeters": 5000, "duration": "600s"},
+            {"distanceMeters": 4000, "duration": "480s"},
+        ],
+        "optimizedIntermediateWaypointIndex": [0],
+    }
+    duplicate = [LOCATIONS[0], LOCATIONS[1], LOCATIONS[0], LOCATIONS[2]]
+    result = optimize_day_route(
+        duplicate,
+        api_key="test-key",
+        http_post=Mock(return_value=_mock_response(route)),
     )
 
-print("\n" + "=" * 50)
-print("ROUTE OPTIMISATION TEST COMPLETED")
+    place_ids = [location["place_id"] for location in result["ordered_locations"]]
+    assert len(place_ids) == len(set(place_ids))
+    assert set(place_ids) == {"a", "b", "c"}
+
+
+def test_routes_api_returns_valid_structured_route():
+    route = {
+        "legs": [
+            {"distanceMeters": 5000, "duration": "600s"},
+            {"distanceMeters": 4000, "duration": "480s"},
+        ],
+        "optimizedIntermediateWaypointIndex": [0],
+    }
+    http_post = Mock(return_value=_mock_response(route))
+
+    result = optimize_day_route(LOCATIONS, api_key="test-key", http_post=http_post)
+
+    assert len(result["ordered_locations"]) == 3
+    assert len(set(location["place_id"] for location in result["ordered_locations"])) == 3
+    assert len(result["legs"]) == 2
+    assert all(leg["distance_km"] >= 0 for leg in result["legs"])
+    assert all(leg["travel_minutes"] >= 0 for leg in result["legs"])
+    assert result["total_distance_km"] == pytest.approx(
+        sum(leg["distance_km"] for leg in result["legs"])
+    )
+    assert result["total_travel_minutes"] == pytest.approx(
+        sum(leg["travel_minutes"] for leg in result["legs"])
+    )
+    http_post.assert_called_once()
+
+
+def test_invalid_api_response_is_rejected():
+    route = {
+        "legs": [{"distanceMeters": -1, "duration": "60s"}],
+    }
+    with pytest.raises(RuntimeError, match="negative route distance"):
+        optimize_day_route(
+            LOCATIONS[:2],
+            api_key="test-key",
+            http_post=Mock(return_value=_mock_response(route)),
+        )
+
+
+def test_parse_duration_supports_google_strings_and_objects():
+    assert parse_duration("300s") == 5
+    assert parse_duration({"seconds": 180}) == 3
+
+
+@pytest.mark.skipif(
+    not os.getenv("GOOGLE_MAPS_API_KEY"),
+    reason="Google Maps API key is not configured",
+)
+def test_real_google_routes_api():
+    result = optimize_day_route(
+        [
+            {"place_id": "one", "name": "Kottayam Railway Station", "latitude": 9.5954, "longitude": 76.5215},
+            {"place_id": "two", "name": "St. Mary's Church", "latitude": 9.5918, "longitude": 76.5222},
+        ]
+    )
+    assert result["total_distance_km"] >= 0
+    assert result["total_travel_minutes"] >= 0
+    assert len(result["ordered_locations"]) == 2
