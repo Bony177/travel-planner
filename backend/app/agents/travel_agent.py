@@ -79,7 +79,7 @@ atlas_tools = types.Tool(
 def execute_tool(function_name, arguments, discovered_attractions):
 
     if function_name == "search_attractions_tool":
-
+    
         attractions = search_attractions_tool(
             destination=arguments["destination"]
         )
