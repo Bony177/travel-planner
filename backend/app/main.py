@@ -1,8 +1,10 @@
 
 from fastapi import FastAPI
 from fastapi.responses import Response
+import logging
 import os
 import requests
+import time
 from app.schemas.trip import (
     TripCreate,
     TripUpdate,
@@ -12,6 +14,7 @@ from app.schemas.trip import (
 from app.database.connection import engine, SessionLocal, Base
 from app.models import Trip, TripState
 from fastapi import FastAPI, HTTPException
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from app.schemas.trip_preferences import TripPreferences
@@ -21,6 +24,45 @@ from app.agents.accommodation_agent import AccommodationAgent
 from app.workflows.trip_planning_workflow import plan_trip
 from app.engines.location_validation import validate_locations
 from app.engines.budget_calculation import calculate_trip_budget
+
+logger = logging.getLogger(__name__)
+
+
+_ITINERARY_PERFORMANCE_STAGES = (
+    ("database_retrieval_seconds", "Database retrieval"),
+    ("selection_validation_seconds", "Selected attraction validation"),
+    ("location_grouping_seconds", "Geographical grouping"),
+    ("day_allocation_seconds", "Day allocation"),
+    ("route_optimization_seconds", "Route optimisation"),
+    ("schedule_generation_seconds", "Schedule generation"),
+    ("opening_hours_processing_seconds", "Opening-hours processing"),
+    ("itinerary_validation_seconds", "Itinerary validation"),
+    ("budget_calculation_seconds", "Budget calculation"),
+    ("database_persistence_seconds", "Database persistence"),
+)
+
+
+def _log_itinerary_performance(metrics: dict) -> None:
+    report_lines = ["ATLAS ITINERARY PERFORMANCE REPORT"]
+    for metric_name, label in _ITINERARY_PERFORMANCE_STAGES:
+        report_lines.append(
+            f"{label}: {metrics.get(metric_name, 0.0):.3f} seconds"
+        )
+    report_lines.extend([
+        "Google Routes API request time (cumulative): "
+        f"{metrics.get('google_routes_api_seconds', 0.0):.3f} seconds",
+        f"TOTAL: {metrics.get('total_seconds', 0.0):.3f} seconds",
+        f"Selected attractions: {metrics.get('selected_attraction_count', 0)}",
+        f"Geographical clusters: {metrics.get('geographical_cluster_count', 0)}",
+        f"Google Routes API calls: {metrics.get('google_routes_api_calls', 0)}",
+        f"External API retries: {metrics.get('external_api_retries', 0)}",
+        f"Database queries: {metrics.get('database_query_count', 0)}",
+        f"Gemini calls: {metrics.get('gemini_calls', 0)}",
+    ])
+    if metrics.get("itinerary_cache_hit"):
+        report_lines.append("Cached itinerary reused: yes")
+    logger.info("%s", "\n".join(report_lines))
+
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -460,13 +502,51 @@ def submit_attraction_selections(trip_id: int, selection: AttractionSelection):
 @app.post("/trips/{trip_id}/itinerary")
 def generate_itinerary(trip_id: int):
     db = SessionLocal()
+    request_started = time.perf_counter()
+    performance = {
+        "database_retrieval_seconds": 0.0,
+        "selection_validation_seconds": 0.0,
+        "location_grouping_seconds": 0.0,
+        "day_allocation_seconds": 0.0,
+        "route_optimization_seconds": 0.0,
+        "schedule_generation_seconds": 0.0,
+        "opening_hours_processing_seconds": 0.0,
+        "itinerary_validation_seconds": 0.0,
+        "budget_calculation_seconds": 0.0,
+        "database_persistence_seconds": 0.0,
+        "google_routes_api_seconds": 0.0,
+        "google_routes_api_calls": 0,
+        "external_api_retries": 0,
+        "database_query_count": 0,
+        "gemini_calls": 0,
+        "selected_attraction_count": 0,
+        "geographical_cluster_count": 0,
+    }
+    query_counter = {"count": 0}
+    connection = None
+
+    def count_query(*_args, **_kwargs):
+        query_counter["count"] += 1
+
     try:
+        connection = db.connection()
+        event.listen(connection, "before_cursor_execute", count_query)
+        retrieval_started = time.perf_counter()
         trip = db.query(Trip).filter(Trip.id == trip_id).first()
         if not trip:
             raise HTTPException(status_code=404, detail="Trip not found")
         state = get_trip_state(db, trip_id)
+        selected = selected_attractions(state)
+        performance["database_retrieval_seconds"] = (
+            time.perf_counter() - retrieval_started
+        )
+        performance["selected_attraction_count"] = len(selected)
         if not state.selected_place_ids:
             raise HTTPException(status_code=409, detail="Confirm at least one attraction selection first.")
+
+        if state.itinerary and (state.selection_review or {}).get("confirmed"):
+            performance["itinerary_cache_hit"] = True
+            return state.itinerary
 
         state.selection_review = {
             **(state.selection_review or {}),
@@ -484,24 +564,33 @@ def generate_itinerary(trip_id: int):
             nightly_budget=state.nightly_budget,
             accommodation_preferences=state.accommodation_preferences or [],
         )
-        selected = selected_attractions(state)
         try:
             result = plan_trip(
                 preferences,
                 search_fn=lambda destination: selected,
                 daily_limit_minutes=360,
+                performance_metrics=performance,
             )
         except Exception as error:
             raise HTTPException(status_code=502, detail=f"Itinerary generation failed: {error}")
 
+        persistence_started = time.perf_counter()
         state.itinerary = result
         state.accommodation_recommendations = []
         state.selected_accommodation = None
         state.final_budget = {}
         state.stage = "itinerary"
         db.commit()
+        performance["database_persistence_seconds"] = (
+            time.perf_counter() - persistence_started
+        )
         return result
     finally:
+        if connection is not None:
+            event.remove(connection, "before_cursor_execute", count_query)
+        performance["database_query_count"] = query_counter["count"]
+        performance["total_seconds"] = time.perf_counter() - request_started
+        _log_itinerary_performance(performance)
         db.close()
 
 

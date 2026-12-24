@@ -1,3 +1,6 @@
+from functools import lru_cache
+
+
 def allocate_days(
     grouping_result,
     number_of_days,
@@ -132,80 +135,110 @@ def allocate_days(
 
         return days, unallocated
 
-    def evaluate(assignments):
-        loads = [0] * number_of_days
-        selected_count = 0
-        for item_index, day_index in enumerate(assignments):
-            if day_index is not None:
-                selected_count += 1
-                loads[day_index] += durations[item_index]
-
-        cluster_members = {}
-        for item_index, cluster_index in enumerate(cluster_indices):
-            cluster_members.setdefault(cluster_index, []).append(item_index)
-
-        full_clusters = 0
-        split_clusters = 0
-        for cluster_index, member_indices in cluster_members.items():
-            assigned_days = {
-                assignments[item_index]
-                for item_index in member_indices
-                if assignments[item_index] is not None
-            }
-            selected_members = sum(
-                assignments[item_index] is not None
-                for item_index in member_indices
-            )
-            if selected_members == len(member_indices) and len(assigned_days) == 1:
-                full_clusters += 1
-            elif len(assigned_days) > 1:
-                split_clusters += 1
-
-        mean_load = sum(loads) / number_of_days
-        balance_variance = sum(
-            (load - mean_load) ** 2
-            for load in loads
-        )
-        return (
-            selected_count,
-            full_clusters,
-            -split_clusters,
-            -max(loads),
-            -balance_variance,
-        ), loads
-
     def optimize_assignments():
         if item_count > 22:
             return None
 
-        assignments = [None] * item_count
-        best_score = None
-        best_assignments = None
+        cluster_sizes = {}
+        cluster_last_indices = {}
+        for item_index, cluster_index in enumerate(cluster_indices):
+            cluster_sizes[cluster_index] = cluster_sizes.get(cluster_index, 0) + 1
+            cluster_last_indices[cluster_index] = item_index
 
-        def search(item_index):
-            nonlocal best_score, best_assignments
+        # Days beyond the number of attractions are interchangeable empty bins;
+        # the original day-order tie-break always chooses an earlier bin.
+        active_days = min(number_of_days, item_count)
+
+        @lru_cache(maxsize=None)
+        def search(item_index, loads, cluster_assigned_count, cluster_day_mask):
             if item_index == item_count:
-                score, _ = evaluate(assignments)
+                mean_load = sum(loads) / number_of_days
+                balance_variance = sum(
+                    (load - mean_load) ** 2
+                    for load in loads
+                )
+                return (
+                    (0, 0, 0, -max(loads), -balance_variance),
+                    (),
+                )
+
+            cluster_index = cluster_indices[item_index]
+            is_last_in_cluster = (
+                cluster_last_indices[cluster_index] == item_index
+            )
+            best_score = None
+            best_assignments = None
+            seen_day_states = set()
+
+            def consider(day_index, next_loads, next_count, next_mask, selected):
+                nonlocal best_score, best_assignments
+
+                score_adjustment = (int(selected), 0, 0, 0, 0)
+                if is_last_in_cluster:
+                    full_cluster = (
+                        next_count == cluster_sizes[cluster_index]
+                        and next_mask.bit_count() == 1
+                    )
+                    split_cluster = next_mask.bit_count() > 1
+                    score_adjustment = (
+                        int(selected),
+                        int(full_cluster),
+                        -int(split_cluster),
+                        0,
+                        0,
+                    )
+                    next_count = 0
+                    next_mask = 0
+
+                child_score, child_assignments = search(
+                    item_index + 1,
+                    next_loads,
+                    next_count,
+                    next_mask,
+                )
+                score = tuple(
+                    current + following
+                    for current, following in zip(score_adjustment, child_score)
+                )
                 if best_score is None or score > best_score:
                     best_score = score
-                    best_assignments = list(assignments)
-                return
+                    best_assignments = (day_index,) + child_assignments
 
-            assigned_load = [0] * number_of_days
-            for previous_index in range(item_index):
-                day_index = assignments[previous_index]
-                if day_index is not None:
-                    assigned_load[day_index] += durations[previous_index]
+            for day_index in range(active_days):
+                if loads[day_index] + durations[item_index] > daily_limit_minutes:
+                    continue
+                day_state = (
+                    loads[day_index],
+                    bool(cluster_day_mask & (1 << day_index)),
+                )
+                if day_state in seen_day_states:
+                    continue
+                seen_day_states.add(day_state)
+                next_loads = list(loads)
+                next_loads[day_index] += durations[item_index]
+                consider(
+                    day_index,
+                    tuple(next_loads),
+                    cluster_assigned_count + 1,
+                    cluster_day_mask | (1 << day_index),
+                    selected=True,
+                )
 
-            for day_index in range(number_of_days):
-                if assigned_load[day_index] + durations[item_index] <= daily_limit_minutes:
-                    assignments[item_index] = day_index
-                    search(item_index + 1)
+            consider(
+                None,
+                loads,
+                cluster_assigned_count,
+                cluster_day_mask,
+                selected=False,
+            )
+            return best_score, best_assignments
 
-            assignments[item_index] = None
-            search(item_index + 1)
-
-        search(0)
+        _, best_assignments = search(
+            0,
+            (0,) * number_of_days,
+            0,
+            0,
+        )
         return best_assignments
 
     optimized = optimize_assignments()

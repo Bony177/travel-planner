@@ -1,6 +1,8 @@
 
 import os
 import re
+import threading
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -10,6 +12,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
+_performance_lock = threading.Lock()
 
 
 def parse_duration(duration: str | dict[str, Any]) -> float:
@@ -82,6 +85,7 @@ def optimize_day_route(
     locations: list[dict[str, Any]],
     api_key: str | None = None,
     http_post: Callable[..., Any] | None = None,
+    performance_metrics: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Calculate a road route for one travel day.
@@ -142,10 +146,29 @@ def optimize_day_route(
     }
 
     post = http_post or requests.post
+    if performance_metrics is not None:
+        with _performance_lock:
+            performance_metrics["google_routes_api_calls"] = (
+                performance_metrics.get("google_routes_api_calls", 0) + 1
+            )
+    request_started = time.perf_counter()
     try:
-        response = post(ROUTES_URL, json=request_body, headers=headers, timeout=30)
+        response = post(
+            ROUTES_URL,
+            json=request_body,
+            headers=headers,
+            timeout=(3, 12),
+        )
     except requests.RequestException as error:
         raise RuntimeError(f"Google Routes API request failed: {error}") from error
+    finally:
+        if performance_metrics is not None:
+            elapsed = time.perf_counter() - request_started
+            with _performance_lock:
+                performance_metrics["google_routes_api_seconds"] = (
+                    performance_metrics.get("google_routes_api_seconds", 0.0)
+                    + elapsed
+                )
 
     if not getattr(response, "ok", False):
         status = getattr(response, "status_code", "unknown")

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   API_BASE_URL,
   createTrip,
@@ -34,12 +34,26 @@ export default function Dashboard() {
   const [budget, setBudget] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const actionInProgressRef = useRef(false);
+
+  async function runAction(action) {
+    if (actionInProgressRef.current) return;
+    actionInProgressRef.current = true;
+    setLoading(true);
+    setError("");
+    try {
+      await action();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      actionInProgressRef.current = false;
+      setLoading(false);
+    }
+  }
 
   async function handleCreate(event) {
     event.preventDefault();
-    try {
-      setLoading(true);
-      setError("");
+    await runAction(async () => {
       const result = await createTrip({
         destination: form.destination,
         days: Number(form.days),
@@ -52,81 +66,47 @@ export default function Dashboard() {
       setTripId(result.trip.id);
       setTrip(result.trip);
       setActiveStage(1);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   async function handleDiscover() {
-    try {
-      setLoading(true);
-      setError("");
+    await runAction(async () => {
       const result = await discoverAttractions(tripId);
       setAttractions(result.discovered_attractions || []);
       setActiveStage(2);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   async function handleSelections() {
-    try {
-      setLoading(true);
-      setError("");
+    await runAction(async () => {
       const review = await submitAttractionSelections(tripId, selectedIds);
       setSelectionReview(review);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   async function handleGenerate() {
-    try {
-      setLoading(true);
-      setError("");
+    await runAction(async () => {
       const result = await generateItinerary(tripId);
       setItinerary(result);
       setActiveStage(3);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   async function handleAccommodationSearch() {
-    try {
-      setLoading(true);
-      setError("");
+    await runAction(async () => {
       const result = await recommendAccommodations(tripId);
       setAccommodations(result.recommendations || []);
       setActiveStage(4);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   async function handleAccommodationSelect(option) {
-    try {
-      setLoading(true);
-      setError("");
+    await runAction(async () => {
       await selectAccommodation(tripId, option);
       const result = await getBudget(tripId);
       setBudget(result.budget);
       setActiveStage(5);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   function toggleAttraction(placeId) {
@@ -245,7 +225,7 @@ export default function Dashboard() {
 
         {activeStage === 3 && (
           <section className="planner-stage">
-            <div className="section-heading"><div><p className="eyebrow">YOUR ITINERARY</p><h2>Optimised day plan</h2></div><button className="primary-button" onClick={handleAccommodationSearch}>Find accommodation ↗</button></div>
+            <div className="section-heading"><div><p className="eyebrow">YOUR ITINERARY</p><h2>Optimised day plan</h2></div><button className="primary-button" onClick={handleAccommodationSearch} disabled={loading}>{loading ? "Searching..." : "Find accommodation ↗"}</button></div>
             <div className="stage-actions"><button className="secondary-button" onClick={() => setActiveStage(2)}>Edit attractions</button></div>
             {!itinerary?.is_complete && <div className="review-panel warning"><h3>Itinerary incomplete</h3><p>{(itinerary?.warnings || []).join(" ") || "Validation or allocation warnings remain."}</p></div>}
             <div className="itinerary-days">
@@ -281,7 +261,7 @@ export default function Dashboard() {
                     <div className="card-meta"><span>★ {item.rating ?? "Unknown"}</span><span>{item.price_per_night == null ? "Price unknown" : `₹${item.price_per_night}/night`}</span><span>{item.distance_from_itinerary_km == null ? "Distance unknown" : `${item.distance_from_itinerary_km} km`}</span></div>
                     <p className="reason">{item.recommendation_reason || "Suitability could not be verified."}</p>
                     <p className="availability">Availability: {item.availability_status || "unknown"} — not confirmed</p>
-                    <button className="primary-button" onClick={() => handleAccommodationSelect(item)}>Select stay</button>
+                    <button className="primary-button" onClick={() => handleAccommodationSelect(item)} disabled={loading}>{loading ? "Selecting..." : "Select stay"}</button>
                   </article>
                 ))}
               </div>

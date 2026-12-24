@@ -1,4 +1,5 @@
 
+import time
 from datetime import datetime, timedelta
 
 from app.engines.opening_hours import validate_visit_opening_hours
@@ -36,6 +37,7 @@ def generate_day_schedule(
     rest_after_visits=3,
     end_time="18:00",
     day_of_week=None,
+    performance_metrics=None,
 ):
     """
     Generate a chronological schedule for one travel day.
@@ -77,6 +79,7 @@ def generate_day_schedule(
     lunch_added = False
     visits_since_rest = 0
     previous_location_index = None
+    opening_hours_seconds = 0.0
 
     for index, location in enumerate(locations):
         visit_duration = _duration(location)
@@ -154,12 +157,14 @@ def generate_day_schedule(
 
         opening_hours = location.get("opening_hours")
         if day_of_week is not None:
+            opening_started = time.perf_counter()
             opening = validate_visit_opening_hours(
                 opening_hours,
                 visit_start.strftime("%H:%M"),
                 visit_end.strftime("%H:%M"),
                 day_of_week,
             )
+            opening_hours_seconds += time.perf_counter() - opening_started
             if opening["status"] in ("closed", "outside_hours"):
                 reason = opening["message"]
                 warnings.append(f"{location['name']}: {reason}")
@@ -190,6 +195,12 @@ def generate_day_schedule(
         sightseeing_minutes += visit_duration
         visits_since_rest += 1
         previous_location_index = index
+
+    if performance_metrics is not None:
+        performance_metrics["opening_hours_processing_seconds"] = (
+            performance_metrics.get("opening_hours_processing_seconds", 0.0)
+            + opening_hours_seconds
+        )
 
     if (
         sightseeing_minutes >= lunch_after_minutes

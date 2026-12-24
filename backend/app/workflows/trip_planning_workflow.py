@@ -1,3 +1,5 @@
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable
 
 from app.engines.budget_calculation import calculate_trip_budget
@@ -30,7 +32,7 @@ def plan_trip(
     validate_fn: Callable[..., dict[str, Any]] = validate_locations,
     group_fn: Callable[..., dict[str, Any]] = group_locations,
     allocate_fn: Callable[..., dict[str, Any]] = allocate_days,
-    route_fn: Callable[..., dict[str, Any]] = optimize_day_route,
+    route_fn: Callable[..., dict[str, Any]] | None = None,
     schedule_fn: Callable[..., dict[str, Any]] = generate_day_schedule,
     validation_fn: Callable[..., dict[str, Any]] = validate_itinerary,
     budget_fn: Callable[..., dict[str, Any]] = calculate_trip_budget,
@@ -39,12 +41,15 @@ def plan_trip(
     day_of_week: int | None = None,
     daily_limit_minutes: int = 360,
     travel_limit_minutes: int | None = None,
+    performance_metrics: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Run the deterministic attraction-to-itinerary pipeline."""
+    performance_metrics = performance_metrics if performance_metrics is not None else {}
     preferences = validate_preferences(preferences)
     warnings = []
     debug_steps = []
 
+    stage_started = time.perf_counter()
     try:
         discovered = search_fn(preferences.destination)
         debug_steps.append("location_enrichment")
@@ -52,6 +57,10 @@ def plan_trip(
         raise RuntimeError(
             f"Trip planning failed during location enrichment: {error}"
         ) from error
+    finally:
+        performance_metrics["attraction_retrieval_seconds"] = (
+            time.perf_counter() - stage_started
+        )
 
     if not discovered:
         return {
@@ -78,6 +87,7 @@ def plan_trip(
             "is_complete": False,
         }
 
+    stage_started = time.perf_counter()
     try:
         validation_result = validate_fn(discovered)
         approved = [
@@ -95,6 +105,10 @@ def plan_trip(
         raise RuntimeError(
             f"Trip planning failed during location validation: {error}"
         ) from error
+    finally:
+        performance_metrics["selection_validation_seconds"] = (
+            time.perf_counter() - stage_started
+        )
 
     if flagged:
         warnings.append(
@@ -103,34 +117,105 @@ def plan_trip(
     if not approved:
         raise RuntimeError("No approved attractions remain after location validation.")
 
+    stage_started = time.perf_counter()
     try:
         grouping = group_fn(approved)
+        performance_metrics["geographical_cluster_count"] = len(
+            grouping.get("clusters", [])
+        )
+    except Exception as error:
+        raise RuntimeError(
+            f"Trip planning failed during grouping or day allocation: {error}"
+        ) from error
+    finally:
+        performance_metrics["location_grouping_seconds"] = (
+            time.perf_counter() - stage_started
+        )
+
+    stage_started = time.perf_counter()
+    try:
         allocation = allocate_fn(
             grouping,
             number_of_days=preferences.duration_days,
             daily_limit_minutes=daily_limit_minutes,
         )
-        debug_steps.append("location_grouping")
-        debug_steps.append("day_allocation")
     except Exception as error:
         raise RuntimeError(
             f"Trip planning failed during grouping or day allocation: {error}"
         ) from error
+    finally:
+        performance_metrics["day_allocation_seconds"] = (
+            time.perf_counter() - stage_started
+        )
+
+    debug_steps.append("location_grouping")
+    debug_steps.append("day_allocation")
+
+    route_started = time.perf_counter()
+    routes_by_day = {}
+    days = allocation["days"]
+    try:
+        if route_fn is None and len(days) > 1:
+            with ThreadPoolExecutor(max_workers=min(3, len(days))) as executor:
+                future_to_day = {
+                    executor.submit(
+                        optimize_day_route,
+                        day["locations"],
+                        performance_metrics=performance_metrics,
+                    ): day
+                    for day in days
+                }
+                for future in as_completed(future_to_day):
+                    day = future_to_day[future]
+                    try:
+                        routes_by_day[day["day"]] = future.result()
+                    except Exception as error:
+                        raise RuntimeError(
+                            f"Trip planning failed while building day {day['day']}: {error}"
+                        ) from error
+        else:
+            for day in days:
+                try:
+                    if route_fn is None:
+                        route = optimize_day_route(
+                            day["locations"],
+                            performance_metrics=performance_metrics,
+                        )
+                    else:
+                        route = route_fn(day["locations"])
+                    routes_by_day[day["day"]] = route
+                except Exception as error:
+                    raise RuntimeError(
+                        f"Trip planning failed while building day {day['day']}: {error}"
+                    ) from error
+    finally:
+        performance_metrics["route_optimization_seconds"] = (
+            time.perf_counter() - route_started
+        )
 
     daily_itinerary = []
     opening_hours_results = []
-    for day in allocation["days"]:
+    for day in days:
         day_weekday = day_of_week
         if day_of_week is not None:
             day_weekday = (day_of_week + day["day"] - 1) % 7
         try:
-            route = route_fn(day["locations"])
-            schedule = schedule_fn(
-                route,
-                start_time=start_time,
-                end_time=end_time,
-                day_of_week=day_weekday,
-            )
+            route = routes_by_day[day["day"]]
+            stage_started = time.perf_counter()
+            try:
+                schedule_options = {
+                    "start_time": start_time,
+                    "end_time": end_time,
+                    "day_of_week": day_weekday,
+                }
+                if schedule_fn is generate_day_schedule:
+                    schedule_options["performance_metrics"] = performance_metrics
+                schedule = schedule_fn(route, **schedule_options)
+            finally:
+                performance_metrics["schedule_generation_seconds"] = (
+                    performance_metrics.get("schedule_generation_seconds", 0.0)
+                    + time.perf_counter() - stage_started
+                )
         except Exception as error:
             raise RuntimeError(
                 f"Trip planning failed while building day {day['day']}: {error}"
@@ -146,10 +231,20 @@ def plan_trip(
             warnings.append(f"Day {day['day']}: {warning}")
 
         if day_of_week is not None:
-            opening = validate_day_schedule(
-                schedule["schedule"],
-                day_of_week=day_weekday,
-            )
+            stage_started = time.perf_counter()
+            try:
+                opening = validate_day_schedule(
+                    schedule["schedule"],
+                    day_of_week=day_weekday,
+                )
+            finally:
+                performance_metrics["opening_hours_processing_seconds"] = (
+                    performance_metrics.get(
+                        "opening_hours_processing_seconds",
+                        0.0,
+                    )
+                    + time.perf_counter() - stage_started
+                )
             opening_hours_results.append({
                 "day": day["day"],
                 "result": opening,
@@ -163,6 +258,7 @@ def plan_trip(
     if any(not day["schedule_result"]["is_complete"] for day in daily_itinerary):
         warnings.append("One or more attractions could not be scheduled.")
 
+    stage_started = time.perf_counter()
     try:
         total_distance = round(
             sum(day["route"]["total_distance_km"] for day in daily_itinerary),
@@ -183,7 +279,12 @@ def plan_trip(
         raise RuntimeError(
             f"Trip planning failed during budget calculation: {error}"
         ) from error
+    finally:
+        performance_metrics["budget_calculation_seconds"] = (
+            time.perf_counter() - stage_started
+        )
 
+    stage_started = time.perf_counter()
     try:
         validation = validation_fn(
             allocation_result=allocation,
@@ -198,6 +299,10 @@ def plan_trip(
         raise RuntimeError(
             f"Trip planning failed during itinerary validation: {error}"
         ) from error
+    finally:
+        performance_metrics["itinerary_validation_seconds"] = (
+            time.perf_counter() - stage_started
+        )
 
     is_complete = (
         allocation["is_complete"]
