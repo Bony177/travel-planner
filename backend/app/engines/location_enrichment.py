@@ -53,11 +53,20 @@ def estimate_visit_duration(categories):
 
 
 def search_attractions(destination: str):
+    """Discover attractions for a destination using the existing Places API."""
+    return search_places(
+        f"tourist attractions in {destination.strip()}",
+        destination=destination,
+    )
 
+
+def search_places(query: str, destination: str | None = None) -> list[dict]:
+    """Run a Google Places text search and preserve the returned Place IDs."""
     if not GOOGLE_MAPS_API_KEY:
         raise ValueError("Google Maps API key is missing!")
-
-    if not destination or not destination.strip():
+    if not query or not query.strip():
+        raise ValueError("Search query cannot be empty.")
+    if destination is not None and not destination.strip():
         raise ValueError("Destination cannot be empty.")
 
     headers = {
@@ -72,12 +81,14 @@ def search_attractions(destination: str):
             "places.regularOpeningHours,"
             "places.rating,"
             "places.userRatingCount,"
-            "places.priceLevel"
+            "places.priceLevel,"
+            "places.editorialSummary,"
+            "places.photos"
         )
     }
 
     payload = {
-        "textQuery": f"tourist attractions in {destination.strip()}",
+        "textQuery": query.strip(),
         "pageSize": 20
     }
 
@@ -117,6 +128,12 @@ def search_attractions(destination: str):
             "rating": place.get("rating"),
             "rating_count": place.get("userRatingCount"),
             "price_level": place.get("priceLevel"),
+            "description": (place.get("editorialSummary") or {}).get("text"),
+            "photo_name": (
+                (place.get("photos") or [{}])[0].get("name")
+                if place.get("photos")
+                else None
+            ),
 
             # ATLAS estimates
             "visit_duration": estimate_visit_duration(

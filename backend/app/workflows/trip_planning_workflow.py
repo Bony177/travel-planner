@@ -64,6 +64,8 @@ def plan_trip(
                 "approved": [],
                 "flagged": [],
             },
+            "grouping": {},
+            "allocation": {},
             "daily_itinerary": [],
             "budget_breakdown": {},
             "validation": {
@@ -118,13 +120,16 @@ def plan_trip(
     daily_itinerary = []
     opening_hours_results = []
     for day in allocation["days"]:
+        day_weekday = day_of_week
+        if day_of_week is not None:
+            day_weekday = (day_of_week + day["day"] - 1) % 7
         try:
             route = route_fn(day["locations"])
             schedule = schedule_fn(
                 route,
                 start_time=start_time,
                 end_time=end_time,
-                day_of_week=day_of_week,
+                day_of_week=day_weekday,
             )
         except Exception as error:
             raise RuntimeError(
@@ -143,7 +148,7 @@ def plan_trip(
         if day_of_week is not None:
             opening = validate_day_schedule(
                 schedule["schedule"],
-                day_of_week=day_of_week,
+                day_of_week=day_weekday,
             )
             opening_hours_results.append({
                 "day": day["day"],
@@ -210,6 +215,8 @@ def plan_trip(
             "approved": approved,
             "flagged": flagged,
         },
+        "grouping": grouping,
+        "allocation": allocation,
         "daily_itinerary": daily_itinerary,
         "budget_breakdown": budget,
         "validation": validation,

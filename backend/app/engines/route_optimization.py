@@ -195,6 +195,8 @@ def optimize_day_route(
         legs.append({
             "from": ordered_locations[index]["name"],
             "to": ordered_locations[index + 1]["name"],
+            "from_place_id": ordered_locations[index].get("place_id"),
+            "to_place_id": ordered_locations[index + 1].get("place_id"),
             "distance_km": round(distance_meters / 1000, 2),
             "travel_minutes": parse_duration(duration),
         })

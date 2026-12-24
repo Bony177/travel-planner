@@ -84,3 +84,23 @@ def test_missing_allocated_attraction_is_reported():
     schedule[0]["schedule_result"]["schedule"].pop()
     result = validate_itinerary(allocation, schedule)
     assert not result["checks"]["all_attractions_accounted_for"]
+
+
+def test_place_ids_are_used_for_coverage_not_names():
+    allocation, schedule = allocation_and_schedule()
+    schedule[0]["schedule_result"]["schedule"][0].pop("place_id")
+    schedule[0]["schedule_result"]["schedule"][2].pop("place_id")
+
+    result = validate_itinerary(allocation, schedule)
+
+    assert not result["checks"]["all_attractions_accounted_for"]
+
+
+def test_duplicate_visit_activity_is_reported_by_place_id():
+    allocation, schedule = allocation_and_schedule()
+    duplicate = deepcopy(schedule[0]["schedule_result"]["schedule"][0])
+    schedule[0]["schedule_result"]["schedule"].insert(1, duplicate)
+
+    result = validate_itinerary(allocation, schedule)
+
+    assert not result["checks"]["no_duplicate_attractions"]

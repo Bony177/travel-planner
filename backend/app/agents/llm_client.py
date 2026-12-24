@@ -1,5 +1,6 @@
 
 import os
+import json
 
 from dotenv import load_dotenv
 from google import genai
@@ -72,3 +73,27 @@ class LLMClient:
             raise RuntimeError("LLM returned an empty response")
 
         return TripPreferences.model_validate_json(response.text)    
+
+    def generate_json(
+        self,
+        prompt: str,
+        system_instruction: str | None = None
+    ) -> dict:
+        """Generate a JSON object for agent data that is not TripPreferences."""
+        response = self.client.models.generate_content(
+            model=self.model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                response_mime_type="application/json",
+            )
+        )
+        if not response.text:
+            raise RuntimeError("LLM returned an empty response")
+        try:
+            parsed = json.loads(response.text)
+        except json.JSONDecodeError as error:
+            raise RuntimeError("LLM returned malformed JSON") from error
+        if not isinstance(parsed, dict):
+            raise RuntimeError("LLM JSON response must be an object")
+        return parsed

@@ -1,1 +1,1 @@
-from app.models.trip import Trip
+from app.models.trip import Trip, TripState

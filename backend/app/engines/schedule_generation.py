@@ -144,6 +144,7 @@ def generate_day_schedule(
             schedule.append({
                 "type": "skipped_visit",
                 "location": location["name"],
+                "place_id": location.get("place_id"),
                 "start_time": visit_start.strftime("%H:%M"),
                 "end_time": visit_end.strftime("%H:%M"),
                 "duration_minutes": visit_duration,
@@ -166,6 +167,7 @@ def generate_day_schedule(
                 schedule.append({
                     "type": "skipped_visit",
                     "location": location["name"],
+                    "place_id": location.get("place_id"),
                     "start_time": visit_start.strftime("%H:%M"),
                     "end_time": visit_end.strftime("%H:%M"),
                     "duration_minutes": visit_duration,
@@ -178,6 +180,7 @@ def generate_day_schedule(
         schedule.append({
             "type": "visit",
             "location": location["name"],
+            "place_id": location.get("place_id"),
             "start_time": visit_start.strftime("%H:%M"),
             "end_time": visit_end.strftime("%H:%M"),
             "duration_minutes": visit_duration,

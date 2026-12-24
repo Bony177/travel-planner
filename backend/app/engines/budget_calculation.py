@@ -335,14 +335,57 @@ def calculate_trip_budget(
         is_within_budget = remaining_budget >= 0
 
     cost_warnings = []
+    remaining_budget_is_provisional = attraction_result["unknown_count"] > 0
     if attraction_result["unknown_count"] > 0:
         cost_warnings.append(
             f"{attraction_result['unknown_count']} attraction ticket price(s) are unavailable."
+        )
+        cost_warnings.append(
+            "Remaining budget is provisional because attraction ticket prices are unavailable."
         )
     if transport_cost is not None:
         cost_warnings.append("Transportation uses a supplied estimate.")
     if is_within_budget is False:
         cost_warnings.append("Estimated trip cost exceeds the user's budget.")
+
+    if attraction_result["unknown_count"] == 0 and attraction_result["known_count"] > 0:
+        attractions_source = "calculated"
+    elif attraction_result["unknown_count"] > 0 and attraction_result["known_count"] > 0:
+        attractions_source = "mixed"
+    else:
+        attractions_source = "unavailable"
+
+    assumptions = {
+        "food": {
+            "cost_per_person_per_day": (
+                food["details"]["daily_rate_per_person"]
+                if "daily_rate_per_person" in food["details"]
+                else None
+            ),
+            "source": food["source"],
+        },
+        "accommodation": {
+            "cost_per_room_per_night": (
+                accommodation["details"]["nightly_rate_per_room"]
+                if "nightly_rate_per_room" in accommodation["details"]
+                else None
+            ),
+            "source": accommodation["source"],
+        },
+        "transport": {
+            "fuel_price_per_litre": fuel_price_per_litre,
+            "mileage_kmpl": mileage_kmpl,
+            "distance_km": distance_km,
+            "source": "supplied estimate" if transport_cost is not None else "calculated",
+        },
+        "attractions": {
+            "known_prices": attraction_result["known_count"],
+            "unknown_prices": attraction_result["unknown_count"],
+            "source": attractions_source,
+        },
+    }
+
+    breakdown["attractions"]["source"] = attractions_source
 
     return {
         "currency": "INR",
@@ -355,8 +398,10 @@ def calculate_trip_budget(
         "category_totals": category_totals,
         "user_budget": user_budget,
         "remaining_budget": remaining_budget,
+        "remaining_budget_is_provisional": remaining_budget_is_provisional,
         "is_within_budget": is_within_budget,
         "cost_warnings": cost_warnings,
+        "assumptions": assumptions,
         "unknown_attraction_prices": attraction_result["unknown_count"],
         "is_fully_priced": attraction_result["unknown_count"] == 0
     }

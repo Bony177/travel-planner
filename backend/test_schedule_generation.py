@@ -80,6 +80,18 @@ def test_missing_opening_hours_warns_but_schedules_visit():
     assert any(activity["type"] == "visit" for activity in result["schedule"])
 
 
+def test_visit_activity_preserves_place_id():
+    route = make_route()
+    route["ordered_locations"][0]["place_id"] = "place-a"
+    route["ordered_locations"][1]["place_id"] = "place-b"
+
+    result = generate_day_schedule(route)
+
+    visits = [activity for activity in result["schedule"] if activity["type"] == "visit"]
+    assert visits[0]["place_id"] == "place-a"
+    assert visits[1]["place_id"] == "place-b"
+
+
 def test_visit_cannot_fit_is_reported():
     route = make_route()
     route["ordered_locations"][0]["visit_duration"] = 600

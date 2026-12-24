@@ -44,6 +44,33 @@ class TripPreferences(BaseModel):
         description="Number of travellers. Use null if not specified."
     )
 
+    accommodation_level: Literal[
+        "budget", "mid-range", "luxury", "homestay"
+    ] | None = Field(
+        default=None,
+        description="Preferred accommodation type. Use null if not specified."
+    )
+
+    nightly_budget: float | None = Field(
+        default=None,
+        description="Approximate maximum budget per night. Use null if not specified."
+    )
+
+    accommodation_preferences: list[str] = Field(
+        default_factory=list,
+        description="Accommodation requirements such as family-friendly or scenic."
+    )
+
+    start_date: str | None = Field(
+        default=None,
+        description="Trip start date when provided."
+    )
+
+    end_date: str | None = Field(
+        default=None,
+        description="Trip end date when provided."
+    )
+
     @field_validator("duration_days", "traveller_count")
     @classmethod
     def validate_positive_numbers(cls, value):

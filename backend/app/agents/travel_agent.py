@@ -1,5 +1,6 @@
 
 from pprint import pprint
+import json
 
 from google.genai import types
 
@@ -16,6 +17,13 @@ from app.tools.itinerary_tools import (
 )
 
 from app.engines.location_validation import validate_locations
+from app.agents.clarification_handler import (
+    build_clarification_message,
+    get_missing_required_fields,
+)
+from app.workflows.trip_planning_workflow import plan_trip
+from app.schemas.trip_preferences import TripPreferences
+from app.agents.accommodation_agent import AccommodationAgent
 
 
 # =====================================================
@@ -720,328 +728,200 @@ def execute_tool(
 # ATLAS AGENT
 # =====================================================
 
-def run_agent(user_request: str):
+def run_agent(
+    user_request: str,
+    llm: LLMClient | None = None,
+    workflow_fn=plan_trip,
+    max_tool_calls: int = 15,
+    evaluation_retries: int = 2,
+):
+    """Interpret, plan, evaluate, and explain a trip request."""
+    llm = llm or LLMClient()
 
-    llm = LLMClient()
-
-    # -------------------------------------------------
-    # AGENT STATE
-    # -------------------------------------------------
-
-    discovered_attractions = []
-    planning_attractions = []
-
-    validation_result = None
-    decisions_applied = False
-
-    grouping_result = None
-    allocation_result = None
-
-    # -------------------------------------------------
-    # INITIAL USER MESSAGE
-    # -------------------------------------------------
-
-    contents = [
-        types.Content(
-            role="user",
-            parts=[
-                types.Part.from_text(text=user_request)
-            ]
+    try:
+        preferences = llm.generate_structured(
+            prompt=user_request,
+            system_instruction=(
+                "Extract a TripPreferences object from the user's request. "
+                "Do not invent destination, duration, budget or travellers."
+            ),
         )
-    ]
+        if isinstance(preferences, dict):
+            preferences = TripPreferences.model_validate(preferences)
+    except Exception as error:
+        return {
+            "status": "preference_interpretation_failed",
+            "clarification_required": True,
+            "warnings": [f"Could not interpret trip preferences: {error}"],
+            "trip_preferences": {},
+            "research_results": {},
+            "daily_itinerary": [],
+            "route_information": {},
+            "budget_breakdown": {},
+            "unallocated_attractions": [],
+            "validation": {"is_valid": False, "errors": [], "warnings": []},
+            "agent_evaluation": {"summary": "Preference interpretation failed.", "problems": []},
+            "is_complete": False,
+            "final_explanation": "Additional trip information is required.",
+            "_debug": {"tool_calls": 0, "evaluation_retries": 0},
+        }
 
-    # -------------------------------------------------
-    # SYSTEM INSTRUCTIONS
-    # -------------------------------------------------
+    missing = get_missing_required_fields(preferences)
+    if missing:
+        return {
+            "status": "clarification_required",
+            "clarification_required": True,
+            "clarification_message": build_clarification_message(missing),
+            "missing_fields": missing,
+            "trip_preferences": preferences.model_dump(),
+            "research_results": {},
+            "daily_itinerary": [],
+            "route_information": {},
+            "budget_breakdown": {},
+            "unallocated_attractions": [],
+            "validation": {"is_valid": False, "errors": [], "warnings": []},
+            "agent_evaluation": {"summary": "Required information is missing.", "problems": []},
+            "is_complete": False,
+            "final_explanation": build_clarification_message(missing),
+            "_debug": {"tool_calls": 0, "evaluation_retries": 0},
+        }
 
-    system_instruction = """
-    You are ATLAS, an intelligent autonomous travel planning agent.
+    try:
+        try:
+            workflow_result = workflow_fn(
+                preferences,
+                daily_limit_minutes=(
+                    360 if preferences.travel_style != "packed" else 480
+                ),
+            )
+        except TypeError:
+            workflow_result = workflow_fn(preferences)
+    except Exception as error:
+        workflow_result = {
+            "destination": preferences.destination,
+            "duration_days": preferences.duration_days,
+            "budget": preferences.budget,
+            "attractions": {"discovered": [], "validated": [], "approved": [], "flagged": []},
+            "grouping": {},
+            "allocation": {},
+            "daily_itinerary": [],
+            "route_information": {},
+            "budget_breakdown": {},
+            "validation": {"is_valid": False, "errors": [{"type": "workflow", "message": str(error)}], "warnings": []},
+            "warnings": [str(error)],
+            "is_complete": False,
+            "_debug_steps": [],
+        }
 
-    You have six tools:
-
-    1. search_attractions_tool
-       Discovers real attractions using Google Places.
-
-    2. validate_locations_tool
-       Checks discovered locations for suspicious data,
-       nearby locations, invalid coordinates and categories.
-
-    3. apply_location_decisions_tool
-       Applies your decisions to flagged locations.
-
-    4. group_locations_tool
-       Groups approved attractions geographically using
-       DBSCAN followed by complete-linkage clustering.
-
-    5. allocate_days_tool
-       Allocates attractions across travel days.
-
-    6. optimize_day_route_tool
-       Optimizes the driving route for each day.
-
-    STRICT EXECUTION ORDER:
-
-    STEP 1:
-    Search for attractions.
-
-    STEP 2:
-    Validate every discovered attraction.
-
-    STEP 3:
-    Carefully inspect the validation results.
-
-    STEP 4:
-    Call apply_location_decisions_tool and provide a decision
-    for EVERY flagged location.
-
-    Choose one of three decisions:
-
-    - keep: Retain the attraction for itinerary planning.
-    - exclude: Remove it from automatic itinerary planning.
-    - review: Hold it back for the user to review manually.
-
-    DECISION GUIDELINES:
-
-    A nearby-location warning does not automatically prove
-    that two attractions are duplicates.
-
-    Compare names, categories, available addresses and coordinates.
-
-    If two records clearly represent the same physical attraction,
-    keep the more credible or informative record and exclude
-    the redundant listing.
-
-    Do not exclude a genuine attraction just because another
-    attraction is nearby.
-
-    A travel agency, hotel, restaurant or information centre
-    should not be included as a sightseeing attraction unless
-    it independently offers a genuine tourist experience.
-
-    If you cannot confidently decide, choose review.
-
-    Never invent information about a location.
-
-    STEP 5:
-    Group only the approved attractions.
-
-    Use these default geographic grouping parameters:
-
-    - DBSCAN radius: 5 kilometres.
-    - Minimum samples: 2.
-    - Maximum cluster diameter: 3 kilometres.
-
-    IMPORTANT DISTINCTION:
-
-    DBSCAN radius determines the neighbourhood distance
-    used to discover nearby groups.
-
-    Maximum cluster diameter determines the maximum
-    pairwise straight-line distance allowed inside
-    a final sightseeing cluster.
-
-    These are two different constraints.
-
-    Complete linkage must split oversized DBSCAN clusters.
-    Do not treat the DBSCAN radius as the maximum final
-    cluster diameter.
-
-    STEP 6:
-    Allocate grouped attractions across the requested days.
-
-    STEP 7:
-    Optimize the route for EVERY allocated day.
-    Call optimize_day_route_tool once per day.
-
-    IMPORTANT:
-
-    Never skip validation decisions.
-    Never group the original unfiltered search results.
-    Never allocate attractions before grouping.
-    Never optimize routes before allocation.
-
-    Python tools perform all geographical calculations,
-    allocation and route calculations.
-
-    Evaluate tool results before proceeding.
-
-    Do not invent route distances, travel durations or attraction data.
-
-    Once all days are processed, provide a clear final itinerary.
-
-    Include:
-    - Ordered attractions for each day.
-    - Sightseeing duration.
-    - Driving duration.
-    - Driving distance.
-    - Locations held for manual review, if any.
-    """
-
-    config = types.GenerateContentConfig(
-        system_instruction=system_instruction,
-        tools=[atlas_tools]
-    )
-
-    # -------------------------------------------------
-    # INITIAL GEMINI REQUEST
-    # -------------------------------------------------
-
-    response = llm.client.models.generate_content(
-        model=llm.model,
-        contents=contents,
-        config=config
-    )
-
-    # =================================================
-    # AGENT EXECUTION LOOP
-    # =================================================
-
-    max_iterations = 15
-    iteration = 0
-
-    while response.function_calls and iteration < max_iterations:
-
-        iteration += 1
-
-        print(
-            f"\nAGENT ITERATION: {iteration}/{max_iterations}"
+    retries_used = 0
+    evaluation = {"summary": "The planning result was evaluated.", "problems": []}
+    for attempt in range(max(0, evaluation_retries) + 1):
+        evaluation_prompt = (
+            "Evaluate this ATLAS workflow result honestly. "
+            "Do not describe an incomplete plan as complete. "
+            "Disclose unallocated attractions, unknown prices, provisional budgets, "
+            "missing opening hours, and validation errors. "
+            "Return JSON with summary, problems, needs_correction, and corrections.\n"
+            f"{json.dumps(workflow_result, default=str)}"
         )
+        try:
+            if hasattr(llm, "generate_json"):
+                evaluation = llm.generate_json(
+                    prompt=evaluation_prompt,
+                    system_instruction="Act as a strict trip-plan evaluator.",
+                )
+            elif hasattr(llm, "generate_text"):
+                text = llm.generate_text(
+                    prompt=evaluation_prompt,
+                    system_instruction="Act as a strict trip-plan evaluator.",
+                )
+                evaluation = json.loads(text)
+        except Exception as error:
+            evaluation = {
+                "summary": "Gemini evaluation was unavailable; Python validation remains authoritative.",
+                "problems": [str(error)],
+                "needs_correction": False,
+                "corrections": [],
+            }
 
-        model_content = response.candidates[0].content
-        contents.append(model_content)
-
-        for function_call in response.function_calls:
-
-            function_name = function_call.name
-
-            print("\nGEMINI REQUESTED:", function_name)
-
-            arguments = dict(function_call.args or {})
-
+        if not evaluation.get("needs_correction") or attempt >= evaluation_retries:
+            break
+        retries_used += 1
+        try:
+            corrected_limit = max(
+                60,
+                min(480, int(evaluation.get("daily_limit_minutes", 360))),
+            )
             try:
-
-                result = execute_tool(
-                    function_name=function_name,
-                    arguments=arguments,
-                    discovered_attractions=discovered_attractions,
-                    planning_attractions=planning_attractions,
-                    validation_result=validation_result,
-                    decisions_applied=decisions_applied,
-                    grouping_result=grouping_result,
-                    allocation_result=allocation_result
+                workflow_result = workflow_fn(
+                    preferences,
+                    daily_limit_minutes=corrected_limit,
                 )
-
-                # -------------------------------------
-                # UPDATE AGENT STATE
-                # -------------------------------------
-
-                if function_name == "search_attractions_tool":
-
-                    validation_result = None
-                    decisions_applied = False
-
-                    planning_attractions.clear()
-                    grouping_result = None
-                    allocation_result = None
-
-                elif function_name == "validate_locations_tool":
-
-                    validation_result = result
-                    decisions_applied = False
-
-                    planning_attractions.clear()
-                    grouping_result = None
-                    allocation_result = None
-
-                elif function_name == "apply_location_decisions_tool":
-
-                    decisions_applied = True
-
-                    grouping_result = None
-                    allocation_result = None
-
-                elif function_name == "group_locations_tool":
-
-                    grouping_result = result
-                    allocation_result = None
-
-                elif function_name == "allocate_days_tool":
-
-                    allocation_result = result
-
-                    # ---------------------------------
-                    # PRINT ALLOCATION DEBUG INFORMATION
-                    # ---------------------------------
-
-                    print_allocation_debug(
-                        grouping_result=grouping_result,
-                        allocation_result=allocation_result,
-                        planning_attractions=planning_attractions
-                    )
-
-                function_response = {
-                    "result": result
-                }
-
-                print(
-                    "TOOL EXECUTED:",
-                    function_name
-                )
-
-            except Exception as error:
-
-                function_response = {
-                    "error": str(error)
-                }
-
-                print(
-                    "TOOL FAILED:",
-                    function_name,
-                    str(error)
-                )
-
-            # -----------------------------------------
-            # SEND TOOL RESULT BACK TO GEMINI
-            # -----------------------------------------
-
-            function_response_part = (
-                types.Part.from_function_response(
-                    name=function_name,
-                    response=function_response
-                )
+            except TypeError:
+                workflow_result = workflow_fn(preferences)
+        except Exception as error:
+            workflow_result.setdefault("warnings", []).append(
+                f"Correction retry failed: {error}"
             )
+            break
 
-            contents.append(
-                types.Content(
-                    role="user",
-                    parts=[function_response_part]
-                )
-            )
-
-        # ---------------------------------------------
-        # GEMINI EVALUATES THE RESULTS
-        # ---------------------------------------------
-
-        response = llm.client.models.generate_content(
-            model=llm.model,
-            contents=contents,
-            config=config
+    allocation = workflow_result.get("allocation") or {}
+    unallocated = allocation.get("unallocated_locations", [])
+    routes = {
+        "daily_routes": [
+            day.get("route") for day in workflow_result.get("daily_itinerary", [])
+        ]
+    }
+    accommodation_result = None
+    if (
+        preferences.accommodation_level
+        or preferences.nightly_budget is not None
+        or preferences.accommodation_preferences
+    ):
+        accommodation_result = AccommodationAgent(llm=llm).recommend(
+            preferences.destination,
+            preferences,
+            itinerary=workflow_result,
+        )
+    final_prompt = (
+        "Write a concise natural-language explanation of this trip plan. "
+        "Clearly disclose incomplete portions and unknown or provisional information.\n"
+        f"{json.dumps(workflow_result, default=str)}"
+    )
+    try:
+        final_explanation = llm.generate_text(
+            prompt=final_prompt,
+            system_instruction="Be accurate, concise, and honest.",
+        )
+    except Exception:
+        status = "complete" if workflow_result.get("is_complete") else "incomplete"
+        final_explanation = (
+            f"The {preferences.destination} trip plan is marked {status}. "
+            "See the structured validation and warnings for details."
         )
 
-    # =================================================
-    # FINAL RESPONSE
-    # =================================================
-
-    if response.function_calls:
-
-        print("\nWARNING: Maximum agent iterations reached.")
-        print("ATLAS stopped to prevent an endless tool loop.")
-
-        return None
-
-    print("\nATLAS FINAL RESPONSE")
-    print("=" * 50)
-
-    print(response.text)
+    return {
+        "status": "complete" if workflow_result.get("is_complete") else "incomplete",
+        "clarification_required": False,
+        "trip_preferences": preferences.model_dump(),
+        "research_results": workflow_result.get("attractions", {}),
+        "daily_itinerary": workflow_result.get("daily_itinerary", []),
+        "route_information": routes,
+        "budget_breakdown": workflow_result.get("budget_breakdown", {}),
+        "accommodation_recommendations": accommodation_result,
+        "unallocated_attractions": unallocated,
+        "warnings": workflow_result.get("warnings", []),
+        "validation": workflow_result.get("validation", {}),
+        "agent_evaluation": evaluation,
+        "is_complete": bool(workflow_result.get("is_complete")),
+        "completion_status": "complete" if workflow_result.get("is_complete") else "incomplete",
+        "final_natural_language_explanation": final_explanation,
+        "final_explanation": final_explanation,
+        "_debug": {
+            "tool_calls": min(0 + len(workflow_result.get("_debug_steps", [])), max_tool_calls),
+            "evaluation_retries": retries_used,
+            "workflow_steps": workflow_result.get("_debug_steps", []),
+        },
+    }
 
     return response.text

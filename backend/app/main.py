@@ -1,12 +1,26 @@
 
 from fastapi import FastAPI
-from app.schemas.trip import TripCreate
+from fastapi.responses import Response
+import os
+import requests
+from app.schemas.trip import (
+    TripCreate,
+    TripUpdate,
+    AttractionSelection,
+    AccommodationSelection,
+)
 from app.database.connection import engine, SessionLocal, Base
-from app.models import Trip
+from app.models import Trip, TripState
 from fastapi import FastAPI, HTTPException
 from sqlalchemy.orm import Session
-from app.schemas.trip import TripCreate, TripUpdate
 from fastapi.middleware.cors import CORSMiddleware
+from app.schemas.trip_preferences import TripPreferences
+from app.agents.llm_client import LLMClient
+from app.agents.travel_research_agent import TravelResearchAgent
+from app.agents.accommodation_agent import AccommodationAgent
+from app.workflows.trip_planning_workflow import plan_trip
+from app.engines.location_validation import validate_locations
+from app.engines.budget_calculation import calculate_trip_budget
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
@@ -29,6 +43,45 @@ app.add_middleware(
 )
 
 
+def get_trip_state(db: Session, trip_id: int) -> TripState:
+    trip = db.query(Trip).filter(Trip.id == trip_id).first()
+    if not trip:
+        raise HTTPException(status_code=404, detail="Trip not found")
+    state = db.query(TripState).filter(TripState.trip_id == trip_id).first()
+    if not state:
+        state = TripState(trip_id=trip_id)
+        db.add(state)
+        db.commit()
+        db.refresh(state)
+    return state
+
+
+def selected_attractions(state: TripState) -> list[dict]:
+    discovered_by_id = {
+        item.get("place_id"): item
+        for item in (state.discovered_attractions or [])
+        if item.get("place_id")
+    }
+    return [
+        dict(discovered_by_id[place_id])
+        for place_id in (state.selected_place_ids or [])
+        if place_id in discovered_by_id
+    ]
+
+
+def invalidate_downstream_state(state: TripState, attraction_change: bool = False) -> None:
+    state.itinerary = {}
+    state.accommodation_recommendations = []
+    state.selected_accommodation = None
+    state.final_budget = {}
+    state.stage = "selections" if attraction_change else "preferences"
+    if attraction_change:
+        state.selection_review = {
+            **(state.selection_review or {}),
+            "confirmed": False,
+        }
+
+
 
 @app.get("/health")
 def health_check():
@@ -43,15 +96,72 @@ def create_trip(trip: TripCreate):
     db = SessionLocal()
 
     try:
+        destination = trip.destination
+        days = trip.days
+        budget = trip.budget
+        if trip.natural_language_request:
+            try:
+                interpreted = LLMClient().generate_structured(
+                    prompt=trip.natural_language_request,
+                    system_instruction=(
+                        "Extract TripPreferences for ATLAS. Do not invent destination, "
+                        "duration, budget or traveller count."
+                    ),
+                )
+                destination = destination or interpreted.destination
+                days = days or interpreted.duration_days
+                budget = budget if budget is not None else interpreted.budget
+                if trip.traveller_count == 1 and interpreted.traveller_count is not None:
+                    trip.traveller_count = interpreted.traveller_count
+                if not trip.interests:
+                    trip.interests = interpreted.interests
+                if trip.travel_style is None:
+                    trip.travel_style = interpreted.travel_style
+                if trip.travel_preference is None:
+                    trip.travel_preference = interpreted.travel_preference
+                if trip.accommodation_level is None:
+                    trip.accommodation_level = interpreted.accommodation_level
+                if trip.nightly_budget is None:
+                    trip.nightly_budget = interpreted.nightly_budget
+                if not trip.accommodation_preferences:
+                    trip.accommodation_preferences = interpreted.accommodation_preferences
+            except Exception as error:
+                if not destination or days is None or budget is None:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=f"Could not interpret trip preferences: {error}",
+                    )
+
+        if not destination or days is None or budget is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Destination, duration and total budget are required.",
+            )
+
         new_trip = Trip(
-            destination=trip.destination,
-            days=trip.days,
-            budget=trip.budget
+            destination=destination,
+            days=days,
+            budget=budget,
         )
 
         db.add(new_trip)
         db.commit()
         db.refresh(new_trip)
+
+        state = TripState(
+            trip_id=new_trip.id,
+            traveller_count=trip.traveller_count,
+            interests=trip.interests,
+            travel_style=trip.travel_style,
+            travel_preference=trip.travel_preference,
+            accommodation_level=trip.accommodation_level,
+            nightly_budget=trip.nightly_budget,
+            accommodation_preferences=trip.accommodation_preferences,
+            natural_language_request=trip.natural_language_request,
+            stage="preferences",
+        )
+        db.add(state)
+        db.commit()
 
         return {
             "message": "Trip created successfully!",
@@ -60,6 +170,7 @@ def create_trip(trip: TripCreate):
                 "destination": new_trip.destination,
                 "days": new_trip.days,
                 "budget": new_trip.budget,
+                "stage": "preferences",
                 "created_at": new_trip.created_at
             }
         }
@@ -87,6 +198,10 @@ def get_trip(trip_id: int):
             "destination": trip.destination,
             "days": trip.days,
             "budget": trip.budget,
+            "stage": get_trip_state(db, trip_id).stage,
+            "traveller_count": get_trip_state(db, trip_id).traveller_count,
+            "interests": get_trip_state(db, trip_id).interests,
+            "accommodation_level": get_trip_state(db, trip_id).accommodation_level,
             "created_at": trip.created_at
         }
 
@@ -111,6 +226,26 @@ def update_trip(trip_id: int, trip_data: TripUpdate):
         trip.destination = trip_data.destination
         trip.days = trip_data.days
         trip.budget = trip_data.budget
+        state = get_trip_state(db, trip_id)
+        if trip_data.traveller_count is not None:
+            state.traveller_count = trip_data.traveller_count
+        if trip_data.interests is not None:
+            state.interests = trip_data.interests
+        if trip_data.travel_style is not None:
+            state.travel_style = trip_data.travel_style
+        if trip_data.travel_preference is not None:
+            state.travel_preference = trip_data.travel_preference
+        if trip_data.accommodation_level is not None:
+            state.accommodation_level = trip_data.accommodation_level
+        if trip_data.nightly_budget is not None:
+            state.nightly_budget = trip_data.nightly_budget
+        if trip_data.accommodation_preferences is not None:
+            state.accommodation_preferences = trip_data.accommodation_preferences
+
+        invalidate_downstream_state(state)
+        state.selected_place_ids = []
+        state.selection_review = {}
+        state.discovered_attractions = []
 
         db.commit()
         db.refresh(trip)
@@ -148,5 +283,412 @@ def get_all_trips():
             for trip in trips
         ]
 
+    finally:
+        db.close()
+
+
+@app.post("/trips/{trip_id}/discover")
+def discover_attractions(trip_id: int):
+    db = SessionLocal()
+    try:
+        trip = db.query(Trip).filter(Trip.id == trip_id).first()
+        if not trip:
+            raise HTTPException(status_code=404, detail="Trip not found")
+        state = get_trip_state(db, trip_id)
+        llm = None
+        try:
+            llm = LLMClient()
+        except Exception:
+            llm = None
+
+        request = state.natural_language_request or TripPreferences(
+            destination=trip.destination,
+            duration_days=trip.days,
+            budget=trip.budget,
+            interests=state.interests or [],
+            travel_style=state.travel_style,
+            travel_preference=state.travel_preference,
+            traveller_count=state.traveller_count or 1,
+            accommodation_level=state.accommodation_level,
+            nightly_budget=state.nightly_budget,
+            accommodation_preferences=state.accommodation_preferences or [],
+        )
+        try:
+            result = TravelResearchAgent(llm=llm).research(request)
+        except Exception as error:
+            raise HTTPException(status_code=502, detail=f"Attraction discovery failed: {error}")
+
+        state.discovered_attractions = result["discovered_attractions"]
+        state.selected_place_ids = []
+        state.selection_review = {}
+        state.itinerary = {}
+        state.accommodation_recommendations = []
+        state.selected_accommodation = None
+        state.final_budget = {}
+        state.stage = "discover"
+        db.commit()
+        return result
+    finally:
+        db.close()
+
+
+@app.get("/trips/{trip_id}/attractions")
+def get_discovered_attractions(trip_id: int):
+    db = SessionLocal()
+    try:
+        state = get_trip_state(db, trip_id)
+        return {
+            "trip_id": trip_id,
+            "stage": state.stage,
+            "attractions": state.discovered_attractions or [],
+        }
+    finally:
+        db.close()
+
+
+def proxy_google_place_photo(photo_name: str) -> Response:
+    api_key = os.getenv("GOOGLE_MAPS_API_KEY")
+    if not api_key or not photo_name:
+        raise HTTPException(status_code=404, detail="Photo unavailable")
+    response = requests.get(
+        f"https://places.googleapis.com/v1/{photo_name}/media",
+        params={
+            "maxHeightPx": 800,
+            "maxWidthPx": 1200,
+            "key": api_key,
+        },
+        timeout=30,
+    )
+    if not response.ok:
+        raise HTTPException(status_code=502, detail="Photo retrieval failed")
+    content_type = response.headers.get("Content-Type", "image/jpeg")
+    return Response(content=response.content, media_type=content_type)
+
+
+@app.get("/trips/{trip_id}/attractions/{place_id}/photo")
+def get_attraction_photo(trip_id: int, place_id: str):
+    db = SessionLocal()
+    try:
+        state = get_trip_state(db, trip_id)
+        attraction = next(
+            (
+                item
+                for item in (state.discovered_attractions or [])
+                if item.get("place_id") == place_id
+            ),
+            None,
+        )
+        if not attraction or not attraction.get("photo_name"):
+            raise HTTPException(status_code=404, detail="Photo unavailable")
+        return proxy_google_place_photo(attraction["photo_name"])
+    finally:
+        db.close()
+
+
+@app.post("/trips/{trip_id}/selections")
+def submit_attraction_selections(trip_id: int, selection: AttractionSelection):
+    db = SessionLocal()
+    try:
+        trip = db.query(Trip).filter(Trip.id == trip_id).first()
+        if not trip:
+            raise HTTPException(status_code=404, detail="Trip not found")
+        state = get_trip_state(db, trip_id)
+
+        place_ids = selection.place_ids
+        if len(place_ids) != len(set(place_ids)):
+            raise HTTPException(status_code=409, detail="Duplicate Place IDs are not allowed.")
+
+        discovered = {
+            item.get("place_id"): item
+            for item in (state.discovered_attractions or [])
+            if item.get("place_id")
+        }
+        invalid = [place_id for place_id in place_ids if place_id not in discovered]
+        if invalid:
+            raise HTTPException(
+                status_code=422,
+                detail={"invalid_place_ids": invalid, "message": "Selections must belong to discovered attractions."},
+            )
+
+        selected = [dict(discovered[place_id]) for place_id in place_ids]
+        total_minutes = sum(
+            int(item.get("visit_duration") or 60)
+            for item in selected
+        )
+        available_minutes = trip.days * 360
+        overloaded = total_minutes > available_minutes
+        suggestions = []
+        if overloaded:
+            suggestions = [
+                "Consider reducing the number of attractions.",
+                "Choose attractions with shorter visit durations.",
+                "Reduce the daily sightseeing load or increase the trip duration.",
+            ]
+            try:
+                llm = LLMClient()
+                evaluation = llm.generate_text(
+                    prompt=(
+                        f"Selected sightseeing totals {total_minutes} minutes across "
+                        f"{trip.days} days, but the available daylight limit is "
+                        f"{available_minutes} minutes. Give concise alternatives."
+                    ),
+                    system_instruction="Provide useful overload suggestions. Do not remove any attraction.",
+                )
+                suggestions.append(evaluation)
+            except Exception:
+                pass
+
+        state.selected_place_ids = place_ids
+        invalidate_downstream_state(state, attraction_change=True)
+        state.selection_review = {
+            "valid": True,
+            "overloaded": overloaded,
+            "selected_count": len(selected),
+            "total_visit_minutes": total_minutes,
+            "available_sightseeing_minutes": available_minutes,
+            "suggestions": suggestions,
+            "confirmed": False,
+            "warning": "The selection may exceed the requested duration." if overloaded else None,
+        }
+        state.stage = "selection_review"
+        db.commit()
+        return state.selection_review
+    finally:
+        db.close()
+
+
+@app.post("/trips/{trip_id}/itinerary")
+def generate_itinerary(trip_id: int):
+    db = SessionLocal()
+    try:
+        trip = db.query(Trip).filter(Trip.id == trip_id).first()
+        if not trip:
+            raise HTTPException(status_code=404, detail="Trip not found")
+        state = get_trip_state(db, trip_id)
+        if not state.selected_place_ids:
+            raise HTTPException(status_code=409, detail="Confirm at least one attraction selection first.")
+
+        state.selection_review = {
+            **(state.selection_review or {}),
+            "confirmed": True,
+        }
+        preferences = TripPreferences(
+            destination=trip.destination,
+            duration_days=trip.days,
+            budget=trip.budget,
+            interests=state.interests or [],
+            travel_style=state.travel_style,
+            travel_preference=state.travel_preference,
+            traveller_count=state.traveller_count or 1,
+            accommodation_level=state.accommodation_level,
+            nightly_budget=state.nightly_budget,
+            accommodation_preferences=state.accommodation_preferences or [],
+        )
+        selected = selected_attractions(state)
+        try:
+            result = plan_trip(
+                preferences,
+                search_fn=lambda destination: selected,
+                daily_limit_minutes=360,
+            )
+        except Exception as error:
+            raise HTTPException(status_code=502, detail=f"Itinerary generation failed: {error}")
+
+        state.itinerary = result
+        state.accommodation_recommendations = []
+        state.selected_accommodation = None
+        state.final_budget = {}
+        state.stage = "itinerary"
+        db.commit()
+        return result
+    finally:
+        db.close()
+
+
+@app.get("/trips/{trip_id}/itinerary")
+def get_itinerary(trip_id: int):
+    db = SessionLocal()
+    try:
+        state = get_trip_state(db, trip_id)
+        return {
+            "trip_id": trip_id,
+            "stage": state.stage,
+            "itinerary": state.itinerary or {},
+        }
+    finally:
+        db.close()
+
+
+def calculate_final_budget(db: Session, trip_id: int) -> dict:
+    trip = db.query(Trip).filter(Trip.id == trip_id).first()
+    state = get_trip_state(db, trip_id)
+    itinerary = state.itinerary or {}
+
+    total_distance = 0.0
+    for day in itinerary.get("daily_itinerary", []):
+        route = day.get("route") or {}
+        total_distance += float(route.get("total_distance_km") or 0)
+
+    selected = selected_attractions(state)
+    accommodation = state.selected_accommodation or {}
+    accommodation_price = accommodation.get("price_per_night")
+
+    budget_kwargs = {
+        "travellers": state.traveller_count or 1,
+        "days": trip.days,
+        "nights": max(trip.days - 1, 0),
+        "distance_km": round(total_distance, 2),
+        "attractions": selected,
+        "user_budget": trip.budget,
+    }
+    if accommodation_price is not None:
+        budget_kwargs["accommodation_cost_per_room"] = accommodation_price
+        budget_kwargs["rooms"] = max(1, ((state.traveller_count or 1) + 1) // 2)
+
+    budget = calculate_trip_budget(**budget_kwargs)
+
+    if accommodation_price is None:
+        accommodation_details = budget["breakdown"]["accommodation"]
+        previous_accommodation_amount = accommodation_details["amount"]
+        accommodation_details["amount"] = 0.0
+        accommodation_details["source"] = "unavailable"
+        accommodation_details["details"] = {
+            "nights": budget["nights"],
+            "price_per_night": None,
+            "status": "unknown",
+        }
+        budget["category_totals"]["accommodation"] = 0.0
+        budget["total_estimated_cost"] = round(
+            budget["total_estimated_cost"] - previous_accommodation_amount,
+            2,
+        )
+        budget["remaining_budget"] = (
+            round(trip.budget - budget["total_estimated_cost"], 2)
+            if trip.budget is not None
+            else None
+        )
+        budget["remaining_budget_is_provisional"] = True
+        budget["cost_warnings"].append(
+            "Accommodation price is unavailable; accommodation cost is unknown."
+        )
+        budget["cost_warnings"].append(
+            "Remaining budget is provisional until accommodation is priced."
+        )
+
+    budget["cost_per_traveller"] = round(
+        budget["total_estimated_cost"] / (state.traveller_count or 1),
+        2,
+    )
+    return budget
+
+
+@app.post("/trips/{trip_id}/accommodations")
+def recommend_accommodations(trip_id: int):
+    db = SessionLocal()
+    try:
+        trip = db.query(Trip).filter(Trip.id == trip_id).first()
+        if not trip:
+            raise HTTPException(status_code=404, detail="Trip not found")
+        state = get_trip_state(db, trip_id)
+        if not state.itinerary:
+            raise HTTPException(status_code=409, detail="Generate the itinerary before recommending accommodation.")
+
+        preferences = TripPreferences(
+            destination=trip.destination,
+            duration_days=trip.days,
+            budget=trip.budget,
+            interests=state.interests or [],
+            travel_style=state.travel_style,
+            travel_preference=state.travel_preference,
+            traveller_count=state.traveller_count or 1,
+            accommodation_level=state.accommodation_level,
+            nightly_budget=state.nightly_budget,
+            accommodation_preferences=state.accommodation_preferences or [],
+        )
+        llm = None
+        try:
+            llm = LLMClient()
+        except Exception:
+            llm = None
+        result = AccommodationAgent(llm=llm).recommend(
+            trip.destination,
+            preferences,
+            itinerary=state.itinerary,
+        )
+        state.accommodation_recommendations = result["recommendations"]
+        state.stage = "accommodation"
+        db.commit()
+        return result
+    finally:
+        db.close()
+
+
+@app.get("/trips/{trip_id}/accommodations")
+def get_accommodations(trip_id: int):
+    db = SessionLocal()
+    try:
+        state = get_trip_state(db, trip_id)
+        return {
+            "trip_id": trip_id,
+            "recommendations": state.accommodation_recommendations or [],
+        }
+    finally:
+        db.close()
+
+
+@app.get("/trips/{trip_id}/accommodations/{place_id}/photo")
+def get_accommodation_photo(trip_id: int, place_id: str):
+    db = SessionLocal()
+    try:
+        state = get_trip_state(db, trip_id)
+        accommodation = next(
+            (
+                item
+                for item in (state.accommodation_recommendations or [])
+                if item.get("place_id") == place_id
+            ),
+            None,
+        )
+        if not accommodation or not accommodation.get("photo_name"):
+            raise HTTPException(status_code=404, detail="Photo unavailable")
+        return proxy_google_place_photo(accommodation["photo_name"])
+    finally:
+        db.close()
+
+
+@app.post("/trips/{trip_id}/accommodation")
+def select_accommodation(trip_id: int, selection: AccommodationSelection):
+    db = SessionLocal()
+    try:
+        state = get_trip_state(db, trip_id)
+        options = {
+            (item.get("place_id") or item.get("name")): item
+            for item in (state.accommodation_recommendations or [])
+        }
+        key = selection.place_id or selection.name
+        if key not in options:
+            raise HTTPException(status_code=422, detail="Accommodation must be selected from recommendations.")
+        state.selected_accommodation = dict(options[key])
+        state.final_budget = calculate_final_budget(db, trip_id)
+        state.stage = "final"
+        db.commit()
+        return {
+            "selected_accommodation": state.selected_accommodation,
+            "budget": state.final_budget,
+        }
+    finally:
+        db.close()
+
+
+@app.get("/trips/{trip_id}/budget")
+def get_final_budget(trip_id: int):
+    db = SessionLocal()
+    try:
+        state = get_trip_state(db, trip_id)
+        budget = state.final_budget or calculate_final_budget(db, trip_id)
+        return {
+            "trip_id": trip_id,
+            "budget": budget,
+        }
     finally:
         db.close()

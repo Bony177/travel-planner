@@ -61,6 +61,45 @@ def test_complete_live_munnar_pipeline():
     if "location_grouping" not in reached or "day_allocation" not in reached:
         print("Grouping or allocation stage was not reached.")
 
+    print("\nFlagged attractions and reasons:")
+    if attractions["flagged"]:
+        for location in attractions["flagged"]:
+            print(
+                f"  - {location['name']}: "
+                f"{', '.join(location.get('validation_flags', []))}"
+            )
+    else:
+        print("  None")
+
+    grouping = result["grouping"]
+    print("\nGeographic clusters:")
+    for cluster_index, cluster in enumerate(grouping.get("clusters", [])):
+        names = [
+            location["name"]
+            for location in cluster.get("locations", [])
+        ]
+        print(f"  Cluster {cluster_index}: {', '.join(names)}")
+
+    allocation = result["allocation"]
+    print("\nDay allocation:")
+    for day in allocation.get("days", []):
+        names = [
+            location["name"]
+            for location in day["locations"]
+        ]
+        print(
+            f"  Day {day['day']}: {', '.join(names)} "
+            f"({day['total_visit_minutes']} sightseeing minutes)"
+        )
+
+    allocation_debug = None
+    print("\nUnallocated attractions:")
+    if allocation.get("unallocated_locations"):
+        for location in allocation["unallocated_locations"]:
+            print(f"  - {location['name']}")
+    else:
+        print("  None")
+
     print("\n[Stage 5] Real Google Routes API routes and schedules:")
     for day in result["daily_itinerary"]:
         route = day["route"]
@@ -154,6 +193,8 @@ def test_complete_live_munnar_pipeline():
                     "remaining_budget": budget["remaining_budget"],
                     "is_within_budget": budget["is_within_budget"],
                     "cost_warnings": budget["cost_warnings"],
+                    "remaining_budget_is_provisional": budget["remaining_budget_is_provisional"],
+                    "assumptions": budget["assumptions"],
                     "fully_priced": budget["is_fully_priced"],
                 },
                 indent=2,

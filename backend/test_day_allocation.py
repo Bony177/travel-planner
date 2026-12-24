@@ -1,81 +1,81 @@
+import pytest
 
-from app.engines.location_enrichment import search_attractions
-from app.engines.location_grouping import group_locations
 from app.engines.day_allocation import allocate_days
 
 
-try:
-    print("\nATLAS — DAY ALLOCATION TEST")
-    print("=" * 50)
+def cluster(*locations):
+    return {"locations": list(locations)}
 
-    # Step 1: Retrieve real attractions
-    attractions = search_attractions("Kottayam, Kerala")
 
-    # Step 2: Group attractions geographically
-    grouping_result = group_locations(
-        attractions,
-        radius_km=5,
-        min_samples=2
+def location(name, duration, place_id=None):
+    return {
+        "name": name,
+        "place_id": place_id or name.lower().replace(" ", "-"),
+        "visit_duration": duration,
+    }
+
+
+def test_all_attractions_fit_without_limit_violation():
+    grouping = cluster(
+        location("A", 120),
+        location("B", 120),
+        location("C", 120),
     )
+    grouping = {"clusters": [grouping]}
 
-    # Step 3: Allocate attractions across 3 days
-    allocation_result = allocate_days(
-        grouping_result,
-        number_of_days=5,
-        daily_limit_minutes=360
-    )
+    result = allocate_days(grouping, number_of_days=2, daily_limit_minutes=360)
 
-    # Step 4: Display itinerary allocation
-    for day in allocation_result["days"]:
+    assert result["is_complete"]
+    assert result["total_unallocated"] == 0
+    assert sum(day["total_locations"] for day in result["days"]) == 3
+    assert all(day["total_visit_minutes"] <= 360 for day in result["days"])
 
-        print(f"\nDAY {day['day']}")
-        print("-" * 40)
 
-        for location in day["locations"]:
+def test_cluster_must_be_split_when_no_single_day_fits():
+    grouping = {"clusters": [
+        cluster(location("A", 240), location("B", 240)),
+    ]}
 
-            print(
-                f"- {location['name']} "
-                f"({location.get('visit_duration', 60)} mins)"
-            )
+    result = allocate_days(grouping, number_of_days=2, daily_limit_minutes=360)
 
-        print("\nTotal attractions:", day["total_locations"])
+    assert sum(day["total_locations"] for day in result["days"]) == 2
+    assert all(day["total_visit_minutes"] <= 360 for day in result["days"])
+    assert result["split_clusters"] == [0]
 
-        print(
-            "Total sightseeing time:",
-            day["total_visit_hours"],
-            "hours"
-        )
 
-        print(
-            "Exceeds daily limit:",
-            day["exceeds_daily_limit"]
-        )
+def test_genuinely_too_long_attraction_remains_unallocated():
+    grouping = {"clusters": [cluster(location("Too Long", 400))]}
 
-    print("\n" + "=" * 50)
-    print("ALLOCATION SUMMARY")
+    result = allocate_days(grouping, number_of_days=2, daily_limit_minutes=360)
 
-    print("Days:", allocation_result["number_of_days"])
+    assert not result["is_complete"]
+    assert result["total_unallocated"] == 1
+    assert result["unallocated_locations"][0]["name"] == "Too Long"
 
-    total_attractions = sum(
-        day["total_locations"]
-        for day in allocation_result["days"]
-    )
 
-    print("Total attractions allocated:", total_attractions)
+def test_uneven_clusters_are_optimized_for_balance():
+    grouping = {"clusters": [
+        cluster(location("A", 100), location("B", 100)),
+        cluster(location("C", 150), location("D", 50)),
+    ]}
 
-except Exception as error:
-    print("ATLAS allocation error:", error)
-print("\nUNALLOCATED ATTRACTIONS:")
+    result = allocate_days(grouping, number_of_days=2, daily_limit_minutes=360)
 
-for location in allocation_result["unallocated_locations"]:
-    print("-", location["name"])
+    assert result["is_complete"]
+    loads = [day["total_visit_minutes"] for day in result["days"]]
+    assert max(loads) - min(loads) <= 100
+    assert all(day["total_visit_minutes"] <= 360 for day in result["days"])
 
-print(
-    "\nTotal unallocated:",
-    allocation_result["total_unallocated"]
-)
 
-print(
-    "Allocation complete:",
-    allocation_result["is_complete"]
-)
+def test_capacity_remains_but_allocation_stays_partial_for_overcapacity_plan():
+    grouping = {"clusters": [
+        cluster(location("A", 200), location("B", 200)),
+        cluster(location("C", 200), location("D", 200)),
+    ]}
+
+    result = allocate_days(grouping, number_of_days=2, daily_limit_minutes=360)
+
+    assert sum(day["remaining_minutes"] for day in result["days"]) > 0
+    assert sum(day["total_locations"] for day in result["days"]) == 2
+    assert result["total_unallocated"] == 2
+    assert all(day["total_visit_minutes"] <= 360 for day in result["days"])

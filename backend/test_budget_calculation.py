@@ -89,6 +89,28 @@ def test_missing_attraction_cost_is_explicit():
     assert result["breakdown"][0]["amount"] is None
 
 
+def test_unknown_attraction_prices_make_remaining_budget_provisional():
+    result = calculate_trip_budget(
+        travellers=2,
+        days=2,
+        nights=1,
+        attractions=[
+            {"name": "Unknown A", "estimated_cost": None, "cost_source": "unavailable"},
+            {"name": "Unknown B", "estimated_cost": None, "cost_source": "unavailable"},
+        ],
+        user_budget=15000,
+    )
+
+    assert result["is_fully_priced"] is False
+    assert result["unknown_attraction_prices"] == 2
+    assert result["remaining_budget_is_provisional"] is True
+    assert any("provisional" in warning.lower() for warning in result["cost_warnings"])
+    assert result["assumptions"]["food"]["cost_per_person_per_day"] == 800
+    assert result["assumptions"]["accommodation"]["cost_per_room_per_night"] == 2500
+    assert result["assumptions"]["transport"]["fuel_price_per_litre"] == 105
+    assert result["assumptions"]["transport"]["mileage_kmpl"] == 15
+
+
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [

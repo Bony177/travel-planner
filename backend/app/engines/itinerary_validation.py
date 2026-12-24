@@ -2,6 +2,16 @@
 from datetime import datetime
 
 
+def _attraction_identity(location):
+    if not isinstance(location, dict):
+        return str(location)
+    place_id = location.get("place_id")
+    if place_id:
+        return f"place_id:{place_id}"
+    name = location.get("name") or location.get("location")
+    return f"name:{name}" if name else None
+
+
 def validate_itinerary(
     allocation_result,
     day_schedules,
@@ -187,7 +197,13 @@ def validate_itinerary(
 
             if activity_type == "visit":
                 visits.append(activity)
-                identifier = activity.get("place_id") or activity.get("location")
+                identifier = (
+                    f"place_id:{activity['place_id']}"
+                    if activity.get("place_id")
+                    else f"name:{activity['location']}"
+                    if activity.get("location")
+                    else None
+                )
                 if identifier:
                     visit_identifiers.append(identifier)
                 duration = activity.get("duration_minutes")
@@ -262,16 +278,16 @@ def validate_itinerary(
             })
             checks["daily_limit_valid"] = False
 
-        duplicate_names = sorted({
+        duplicate_identifiers = sorted({
             identifier for identifier in visit_identifiers
             if visit_identifiers.count(identifier) > 1
         })
-        if duplicate_names:
+        if duplicate_identifiers:
             errors.append({
                 "type": "duplicate",
                 "day": day_number,
                 "message": "Duplicate attractions appear in the schedule.",
-                "attractions": duplicate_names,
+                "attractions": duplicate_identifiers,
             })
             checks["no_duplicate_attractions"] = False
 
@@ -329,33 +345,52 @@ def validate_itinerary(
             })
             checks["route_data_complete"] = False
 
-    allocated_names = []
+    allocated_identifiers = []
     for day in allocation_result.get("days", []):
         for location in day.get("locations", []):
-            identifier = location.get("place_id") or location.get("name")
+            identifier = _attraction_identity(location)
             if identifier:
-                allocated_names.append(identifier)
+                allocated_identifiers.append(identifier)
 
-    scheduled_names = []
+    scheduled_identifiers = []
     for day_data in day_schedules:
         schedule_result = day_data.get("schedule_result", {})
         for activity in schedule_result.get("schedule", []):
             if activity.get("type") == "visit":
-                identifier = activity.get("place_id") or activity.get("location")
+                identifier = (
+                    f"place_id:{activity['place_id']}"
+                    if activity.get("place_id")
+                    else f"name:{activity['location']}"
+                    if activity.get("location")
+                    else None
+                )
                 if identifier:
-                    scheduled_names.append(identifier)
+                    scheduled_identifiers.append(identifier)
 
-    missing_names = []
-    for identifier in allocated_names:
-        if identifier not in scheduled_names:
-            missing_names.append(identifier)
-    if missing_names:
+    missing_identifiers = []
+    duplicate_scheduled_identifiers = []
+    for identifier in set(allocated_identifiers):
+        allocated_count = allocated_identifiers.count(identifier)
+        scheduled_count = scheduled_identifiers.count(identifier)
+        if scheduled_count == 0:
+            missing_identifiers.append(identifier)
+        if scheduled_count > allocated_count:
+            duplicate_scheduled_identifiers.append(identifier)
+
+    if missing_identifiers:
         errors.append({
             "type": "coverage",
             "message": "Allocated attractions are missing from the schedule.",
-            "attractions": missing_names,
+            "attractions": missing_identifiers,
         })
         checks["all_attractions_accounted_for"] = False
+    if duplicate_scheduled_identifiers:
+        errors.append({
+            "type": "coverage",
+            "message": "Allocated attractions appear more than once in the schedule.",
+            "attractions": duplicate_scheduled_identifiers,
+        })
+        checks["no_duplicate_attractions"] = False
 
     # --------------------------------------------------
     # 5. VALIDATE OPENING HOURS RESULTS

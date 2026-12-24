@@ -1,27 +1,57 @@
-import { useEffect, useState } from "react";
-import { getTrips, createTrip } from "../services/api";
+import { useState } from "react";
+import {
+  API_BASE_URL,
+  createTrip,
+  discoverAttractions,
+  submitAttractionSelections,
+  generateItinerary,
+  recommendAccommodations,
+  selectAccommodation,
+  getBudget,
+} from "../services/api";
 import "./Dashboard.css";
 
-function Dashboard() {
-  const [trips, setTrips] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+const stages = ["Preferences", "Discover", "Select", "Itinerary", "Stay", "Budget"];
 
+export default function Dashboard() {
+  const [activeStage, setActiveStage] = useState(0);
+  const [tripId, setTripId] = useState(null);
+  const [trip, setTrip] = useState(null);
   const [form, setForm] = useState({
     destination: "",
     days: "",
     budget: "",
+    travellerCount: "1",
+    interests: "",
+    travelStyle: "balanced",
+    accommodationLevel: "",
   });
+  const [attractions, setAttractions] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [selectionReview, setSelectionReview] = useState(null);
+  const [itinerary, setItinerary] = useState(null);
+  const [accommodations, setAccommodations] = useState([]);
+  const [budget, setBudget] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const [creating, setCreating] = useState(false);
-
-  async function loadTrips() {
+  async function handleCreate(event) {
+    event.preventDefault();
     try {
       setLoading(true);
       setError("");
-
-      const data = await getTrips();
-      setTrips(data);
+      const result = await createTrip({
+        destination: form.destination,
+        days: Number(form.days),
+        budget: Number(form.budget),
+        traveller_count: Number(form.travellerCount),
+        interests: form.interests.split(",").map((item) => item.trim()).filter(Boolean),
+        travel_style: form.travelStyle,
+        accommodation_level: form.accommodationLevel || null,
+      });
+      setTripId(result.trip.id);
+      setTrip(result.trip);
+      setActiveStage(1);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -29,249 +59,250 @@ function Dashboard() {
     }
   }
 
-  useEffect(() => {
-    loadTrips();
-  }, []);
-
-  function handleChange(event) {
-    const { name, value } = event.target;
-
-    setForm((previous) => ({
-      ...previous,
-      [name]: value,
-    }));
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-
+  async function handleDiscover() {
     try {
-      setCreating(true);
+      setLoading(true);
       setError("");
-
-      await createTrip({
-        destination: form.destination,
-        days: Number(form.days),
-        budget: Number(form.budget),
-      });
-
-      setForm({
-        destination: "",
-        days: "",
-        budget: "",
-      });
-
-      await loadTrips();
+      const result = await discoverAttractions(tripId);
+      setAttractions(result.discovered_attractions || []);
+      setActiveStage(2);
     } catch (err) {
       setError(err.message);
     } finally {
-      setCreating(false);
+      setLoading(false);
     }
   }
 
-  const totalBudget = trips.reduce(
-    (total, trip) => total + Number(trip.budget),
-    0,
-  );
+  async function handleSelections() {
+    try {
+      setLoading(true);
+      setError("");
+      const review = await submitAttractionSelections(tripId, selectedIds);
+      setSelectionReview(review);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleGenerate() {
+    try {
+      setLoading(true);
+      setError("");
+      const result = await generateItinerary(tripId);
+      setItinerary(result);
+      setActiveStage(3);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAccommodationSearch() {
+    try {
+      setLoading(true);
+      setError("");
+      const result = await recommendAccommodations(tripId);
+      setAccommodations(result.recommendations || []);
+      setActiveStage(4);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleAccommodationSelect(option) {
+    try {
+      setLoading(true);
+      setError("");
+      await selectAccommodation(tripId, option);
+      const result = await getBudget(tripId);
+      setBudget(result.budget);
+      setActiveStage(5);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function toggleAttraction(placeId) {
+    setSelectionReview(null);
+    setSelectedIds((current) =>
+      current.includes(placeId)
+        ? current.filter((id) => id !== placeId)
+        : [...current, placeId],
+    );
+  }
 
   return (
     <div className="dashboard">
-      {/* SIDEBAR */}
       <aside className="sidebar">
-        <div className="brand">
-          ATLAS<span>.</span>
-        </div>
-
-        <p className="sidebar-label">WORKSPACE</p>
-
+        <div className="brand">ATLAS<span>.</span></div>
+        <p className="sidebar-label">TRIP WORKSPACE</p>
         <nav>
-          <a className="nav-item active" href="#">
-            <span>◈</span> Overview
-          </a>
-
-          <a className="nav-item" href="#">
-            <span>✈</span> My Trips
-          </a>
-
-          <a className="nav-item" href="#">
-            <span>⌖</span> Explore
-          </a>
+          {stages.map((stage, index) => (
+            <button
+              key={stage}
+              className={`nav-item ${activeStage === index ? "active" : ""}`}
+              onClick={() => index <= activeStage && setActiveStage(index)}
+            >
+              <span>{String(index + 1).padStart(2, "0")}</span>{stage}
+            </button>
+          ))}
         </nav>
-
         <div className="sidebar-bottom">
-          <p>YOUR JOURNEY STARTS HERE.</p>
+          <p>YOUR JOURNEY, YOUR CHOICE.</p>
           <span>ATLAS TRAVEL SYSTEM</span>
         </div>
       </aside>
 
-      {/* MAIN CONTENT */}
       <main className="dashboard-main">
         <header className="topbar">
-          <span>WORKSPACE / OVERVIEW</span>
-          <div className="profile">B</div>
+          <span>ATLAS / {stages[activeStage].toUpperCase()}</span>
+          <div className="profile">A</div>
         </header>
 
-        <section className="welcome">
-          <div>
-            <p className="eyebrow">YOUR PERSONAL TRAVEL OPERATIONS SYSTEM</p>
-            <h1>
-              Every journey begins <br />
-              with a destination<span>.</span>
-            </h1>
-            <p className="welcome-description">
-              Plan smarter. Explore further. Make every journey count.
-            </p>
-          </div>
-
-          <div className="welcome-tag">
-            <span>✦</span> YOUR NEXT ADVENTURE AWAITS
-          </div>
-        </section>
-
-        {/* STATISTICS */}
-        <section className="stats-grid">
-          <div className="stat-card">
-            <p>TOTAL TRIPS</p>
-            <h2>{loading ? "—" : trips.length.toString().padStart(2, "0")}</h2>
-            <span>Saved journeys</span>
-          </div>
-
-          <div className="stat-card">
-            <p>TOTAL BUDGET</p>
-            <h2>{loading ? "—" : `₹${totalBudget.toLocaleString("en-IN")}`}</h2>
-            <span>Across all trips</span>
-          </div>
-
-          <div className="stat-card">
-            <p>DESTINATIONS</p>
-            <h2>
-              {loading
-                ? "—"
-                : new Set(
-                    trips.map((trip) => trip.destination.toLowerCase()),
-                  ).size
-                    .toString()
-                    .padStart(2, "0")}
-            </h2>
-            <span>Unique destinations</span>
-          </div>
-        </section>
-
-        {/* CREATE TRIP */}
-        <section className="create-section">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">START EXPLORING</p>
-              <h2>Create a new journey</h2>
-            </div>
-            <span className="section-number">01 / CREATE</span>
-          </div>
-
-          <form className="trip-form" onSubmit={handleSubmit}>
-            <div className="form-field">
-              <label>DESTINATION</label>
-              <input
-                type="text"
-                name="destination"
-                placeholder="Where do you want to go?"
-                value={form.destination}
-                onChange={handleChange}
-                minLength={2}
-                required
-              />
-            </div>
-
-            <div className="form-field">
-              <label>DURATION (DAYS)</label>
-              <input
-                type="number"
-                name="days"
-                placeholder="e.g. 7"
-                value={form.days}
-                onChange={handleChange}
-                min="1"
-                max="30"
-                required
-              />
-            </div>
-
-            <div className="form-field">
-              <label>BUDGET (₹)</label>
-              <input
-                type="number"
-                name="budget"
-                placeholder="e.g. 50000"
-                value={form.budget}
-                onChange={handleChange}
-                min="0.01"
-                step="0.01"
-                required
-              />
-            </div>
-
-            <button type="submit" disabled={creating}>
-              {creating ? "CREATING..." : "CREATE TRIP ↗"}
+        <div className="progress">
+          {stages.map((stage, index) => (
+            <button
+              key={stage}
+              className={index <= activeStage ? "complete" : ""}
+              onClick={() => index <= activeStage && setActiveStage(index)}
+            >
+              <span>{index + 1}</span>{stage}
             </button>
-          </form>
+          ))}
+        </div>
 
-          {error && <p className="error-message">{error}</p>}
-        </section>
+        {error && <div className="error-message">{error}</div>}
 
-        {/* SAVED TRIPS */}
-        <section className="trips-section">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">YOUR COLLECTION</p>
-              <h2>Recent journeys</h2>
+        {activeStage === 0 && (
+          <section className="planner-stage">
+            <div className="stage-heading">
+              <p className="eyebrow">START YOUR JOURNEY</p>
+              <h1>Where do you want to go?</h1>
+              <p>Tell ATLAS what matters to you. You will choose every place and stay.</p>
             </div>
-            <span className="section-number">
-              {trips.length.toString().padStart(2, "0")} TRIPS
-            </span>
-          </div>
+            <form className="trip-form extended" onSubmit={handleCreate}>
+              <div className="form-field"><label>DESTINATION</label><input required value={form.destination} onChange={(e) => setForm({ ...form, destination: e.target.value })} placeholder="Munnar" /></div>
+              <div className="form-field"><label>DAYS</label><input required type="number" min="1" max="30" value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value })} /></div>
+              <div className="form-field"><label>TOTAL BUDGET (₹)</label><input required type="number" min="1" value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} /></div>
+              <div className="form-field"><label>TRAVELLERS</label><input type="number" min="1" value={form.travellerCount} onChange={(e) => setForm({ ...form, travellerCount: e.target.value })} /></div>
+              <div className="form-field wide"><label>INTERESTS</label><input value={form.interests} onChange={(e) => setForm({ ...form, interests: e.target.value })} placeholder="Photography, waterfalls, local culture" /></div>
+              <div className="form-field"><label>TRAVEL STYLE</label><select value={form.travelStyle} onChange={(e) => setForm({ ...form, travelStyle: e.target.value })}><option value="relaxed">Relaxed</option><option value="balanced">Balanced</option><option value="packed">Packed</option></select></div>
+              <div className="form-field"><label>ACCOMMODATION</label><select value={form.accommodationLevel} onChange={(e) => setForm({ ...form, accommodationLevel: e.target.value })}><option value="">Any</option><option value="budget">Budget</option><option value="mid-range">Mid-range</option><option value="luxury">Luxury</option><option value="homestay">Homestay</option></select></div>
+              <button className="primary-button" type="submit" disabled={loading}>{loading ? "Creating..." : "Create trip ↗"}</button>
+            </form>
+          </section>
+        )}
 
-          {loading ? (
-            <p className="empty-message">Loading your journeys...</p>
-          ) : error && trips.length === 0 ? (
-            <p className="empty-message">
-              Unable to load trips. Check your backend connection.
-            </p>
-          ) : trips.length === 0 ? (
-            <p className="empty-message">
-              No journeys yet. Create your first trip above!
-            </p>
-          ) : (
-            <div className="trips-grid">
-              {trips.map((trip) => (
-                <article className="trip-card" key={trip.id}>
-                  <div className="trip-card-top">
-                    <span>TRIP #{trip.id}</span>
-                    <span className="trip-status">SAVED</span>
-                  </div>
+        {activeStage === 1 && (
+          <section className="planner-stage">
+            <div className="destination-hero"><div><p className="eyebrow">DISCOVER</p><h1>{trip?.destination}</h1></div><span>{trip?.days} days</span></div>
+            <div className="center-action"><p>Search real attractions with Google Places and ATLAS research intelligence.</p><button className="primary-button" onClick={handleDiscover} disabled={loading}>{loading ? "Discovering..." : "Discover attractions"}</button></div>
+          </section>
+        )}
 
-                  <h3>{trip.destination}</h3>
+        {activeStage === 2 && (
+          <section className="planner-stage">
+            <div className="section-heading"><div><p className="eyebrow">SELECT YOUR EXPERIENCES</p><h2>Discoveries for {trip?.destination}</h2></div><span className="section-number">{selectedIds.length} SELECTED</span></div>
+            {attractions.length === 0 ? <p className="empty-message">No attractions were returned. You can adjust the destination or retry discovery.</p> : (
+              <div className="attraction-grid">
+                {attractions.map((item) => (
+                  <article className={`attraction-card ${selectedIds.includes(item.place_id) ? "selected" : ""}`} key={item.place_id || item.name}>
+                    {item.place_id && item.photo_name ? (
+                      <img
+                        className="card-art card-image"
+                        src={`${API_BASE_URL}/trips/${tripId}/attractions/${encodeURIComponent(item.place_id)}/photo`}
+                        alt={item.name}
+                      />
+                    ) : (
+                      <div className="card-art">✦</div>
+                    )}
+                    <button className="select-control" onClick={() => toggleAttraction(item.place_id)}>{selectedIds.includes(item.place_id) ? "Selected ✓" : "Select +"}</button>
+                    <h3>{item.name}</h3>
+                    <p>{item.address || "Address unavailable"}</p>
+                    {item.description && <p className="reason">{item.description}</p>}
+                    <div className="card-meta"><span>★ {item.rating ?? "Unknown"}{item.rating_count != null ? ` (${item.rating_count})` : ""}</span><span>{item.visit_duration || 60} min</span><span>{item.estimated_cost == null ? "Price unknown" : `₹${item.estimated_cost}`}</span></div>
+                  </article>
+                ))}
+              </div>
+            )}
+            {selectionReview && (
+              <div className={`review-panel ${selectionReview.overloaded ? "warning" : ""}`}>
+                <h3>{selectionReview.overloaded ? "This selection may be overloaded" : "Selection looks realistic"}</h3>
+                <p>{selectionReview.selected_count} attractions · {selectionReview.total_visit_minutes} sightseeing minutes</p>
+                {(selectionReview.suggestions || []).map((suggestion) => <p key={suggestion}>• {suggestion}</p>)}
+              </div>
+            )}
+            <div className="stage-actions"><button className="secondary-button" onClick={handleSelections} disabled={!selectedIds.length || loading}>Review selection</button><button className="primary-button" onClick={handleGenerate} disabled={!selectedIds.length || !selectionReview?.valid || loading}>Confirm & generate itinerary ↗</button></div>
+          </section>
+        )}
 
-                  <div className="trip-details">
-                    <span>◷ {trip.days} days</span>
-                    <span>₹{Number(trip.budget).toLocaleString("en-IN")}</span>
-                  </div>
-
-                  <div className="trip-card-footer">
-                    <span>YOUR JOURNEY</span>
-                    <span>↗</span>
-                  </div>
+        {activeStage === 3 && (
+          <section className="planner-stage">
+            <div className="section-heading"><div><p className="eyebrow">YOUR ITINERARY</p><h2>Optimised day plan</h2></div><button className="primary-button" onClick={handleAccommodationSearch}>Find accommodation ↗</button></div>
+            <div className="stage-actions"><button className="secondary-button" onClick={() => setActiveStage(2)}>Edit attractions</button></div>
+            {!itinerary?.is_complete && <div className="review-panel warning"><h3>Itinerary incomplete</h3><p>{(itinerary?.warnings || []).join(" ") || "Validation or allocation warnings remain."}</p></div>}
+            <div className="itinerary-days">
+              {(itinerary?.daily_itinerary || []).map((day) => (
+                <article className="day-card" key={day.day}>
+                  <div className="day-number">DAY {day.day}</div>
+                  <div>{(day.schedule_result?.schedule || []).filter((item) => item.type === "visit").map((item, index) => <p key={item.place_id || item.location}><span>{index + 1}</span>{item.location}<small>{item.start_time} – {item.end_time}</small></p>)}</div>
+                  <div className="route-meta"><span>{day.route?.total_distance_km ?? 0} km</span><span>{day.route?.total_travel_minutes ?? 0} travel min</span></div>
                 </article>
               ))}
             </div>
-          )}
-        </section>
+            {itinerary?.allocation?.unallocated_locations?.length > 0 && <div className="review-panel"><h3>Unallocated attractions</h3>{itinerary.allocation.unallocated_locations.map((item) => <p key={item.place_id || item.name}>{item.name}</p>)}</div>}
+          </section>
+        )}
 
-        <footer className="dashboard-footer">
-          <span>ATLAS © 2026</span>
-          <span>EXPLORE WITHOUT LIMITS.</span>
-        </footer>
+        {activeStage === 4 && (
+          <section className="planner-stage">
+            <div className="section-heading"><div><p className="eyebrow">WHERE YOU WILL STAY</p><h2>Recommendations for your itinerary</h2></div></div>
+            {accommodations.length === 0 ? <p className="empty-message">No accommodation recommendations were returned.</p> : (
+              <div className="accommodation-grid">
+                {accommodations.map((item) => (
+                  <article className="accommodation-card" key={item.place_id || item.name}>
+                    {item.place_id && item.photo_name ? (
+                      <img
+                        className="card-art card-image"
+                        src={`${API_BASE_URL}/trips/${tripId}/accommodations/${encodeURIComponent(item.place_id)}/photo`}
+                        alt={item.name}
+                      />
+                    ) : (
+                      <div className="card-art stay">⌂</div>
+                    )}
+                    <h3>{item.name}</h3><p>{item.location || "Location unavailable"}</p>
+                    <div className="card-meta"><span>★ {item.rating ?? "Unknown"}</span><span>{item.price_per_night == null ? "Price unknown" : `₹${item.price_per_night}/night`}</span><span>{item.distance_from_itinerary_km == null ? "Distance unknown" : `${item.distance_from_itinerary_km} km`}</span></div>
+                    <p className="reason">{item.recommendation_reason || "Suitability could not be verified."}</p>
+                    <p className="availability">Availability: {item.availability_status || "unknown"} — not confirmed</p>
+                    <button className="primary-button" onClick={() => handleAccommodationSelect(item)}>Select stay</button>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {activeStage === 5 && budget && (
+          <section className="planner-stage">
+            <div className="stage-heading"><p className="eyebrow">FINAL TRIP OVERVIEW</p><h1>Your {trip?.destination} journey</h1></div>
+            <div className="budget-grid">
+              <article className="budget-total"><p>ESTIMATED TOTAL</p><h2>₹{budget.total_estimated_cost?.toLocaleString("en-IN")}</h2><span>₹{budget.cost_per_traveller?.toLocaleString("en-IN")} per traveller</span></article>
+              {Object.entries(budget.category_totals || {}).map(([category, amount]) => <article className="budget-category" key={category}><p>{category}</p><h3>₹{amount?.toLocaleString("en-IN")}</h3></article>)}
+            </div>
+            {budget.remaining_budget != null && <p className="remaining">Remaining budget: ₹{budget.remaining_budget.toLocaleString("en-IN")}{budget.remaining_budget_is_provisional ? " (provisional)" : ""}</p>}
+            {(budget.cost_warnings || []).map((warning) => <div className="review-panel warning" key={warning}>{warning}</div>)}
+            <button className="secondary-button" onClick={() => setActiveStage(2)}>Edit attractions</button>
+            <button className="secondary-button" onClick={() => setActiveStage(4)}>Change accommodation</button>
+          </section>
+        )}
       </main>
     </div>
   );
 }
-
-export default Dashboard;

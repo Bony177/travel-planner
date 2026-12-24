@@ -1,5 +1,5 @@
 
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, JSON
 from sqlalchemy.sql import func
 
 from app.database.connection import Base
@@ -18,3 +18,25 @@ class Trip(Base):
         server_default=func.now(),
         nullable=False
     )
+
+
+class TripState(Base):
+    __tablename__ = "trip_states"
+
+    trip_id = Column(Integer, ForeignKey("trips.id"), primary_key=True)
+    traveller_count = Column(Integer, nullable=True)
+    interests = Column(JSON, nullable=False, default=list)
+    travel_style = Column(String(30), nullable=True)
+    travel_preference = Column(String(30), nullable=True)
+    accommodation_level = Column(String(30), nullable=True)
+    nightly_budget = Column(Float, nullable=True)
+    accommodation_preferences = Column(JSON, nullable=False, default=list)
+    natural_language_request = Column(String(2000), nullable=True)
+    stage = Column(String(40), nullable=False, default="preferences")
+    discovered_attractions = Column(JSON, nullable=False, default=list)
+    selected_place_ids = Column(JSON, nullable=False, default=list)
+    selection_review = Column(JSON, nullable=False, default=dict)
+    itinerary = Column(JSON, nullable=False, default=dict)
+    accommodation_recommendations = Column(JSON, nullable=False, default=list)
+    selected_accommodation = Column(JSON, nullable=True)
+    final_budget = Column(JSON, nullable=False, default=dict)
