@@ -1,0 +1,14 @@
+
+service_type,published_rate_paise,minimum_fare_inr,effective_from,validity_status,source_name,source_url,notes
+CITY_ORDINARY_TOWN_CIRCULAR_SHUTTLE,100,10,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+CITY_FAST,103,12,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+FAST_PASSENGER_LIMITED_STOP_FP,105,15,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+SUPER_FAST,108,22,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+EXPRESS_SUPER_EXPRESS,110,28,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+SUPER_AIR_EXPRESS,115,35,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+SUPER_DELUXE_SEMI_SLEEPER,120,40,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+LUXURY_HIGH_TECH_AC,150,60,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+SINGLE_AXLE_SERVICES,181,60,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+MULTI_AXLE_SERVICES,225,100,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+LOW_FLOOR_AC,175,26,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare
+LOW_FLOOR_NON_AC,100,10,2022-05-01,HISTORICAL,Kerala State Road Transport Corporation,https://www.keralartc.com/about-us/fare,Official published rate and minimum fare

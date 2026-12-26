@@ -1,0 +1,87 @@
+
+{
+  "source_id": "SRC_KERALA_DES_DAILY_FOOD_PRICES",
+  "source_name": "Daily Retail Prices of Essential Commodities",
+  "publisher": "Department of Economics and Statistics, Government of Kerala",
+  "category": "food_and_grocery_prices",
+  "geographic_coverage": "Kerala",
+  "collection_coverage": "14 district headquarters",
+  "source_type": "official_government_dynamic_dataset",
+  "urls": {
+    "department_prices_page": "https://ecostat.kerala.gov.in/page/Prices",
+    "daily_price_dashboard": "https://www.ecostat.kerala.gov.in/state-dashboard-prices-of-essential-commodities",
+    "daily_price_portal": "https://www.ecostatportal.kerala.gov.in/des_portal/dailyprice/dailyprice_homepage.php",
+    "data_catalogue": "https://ecostat.kerala.gov.in/data-catalogue"
+  },
+  "collection_details": {
+    "frequency": "daily_on_working_days",
+    "daily_essential_commodities": 50,
+    "supplementary_commodities": 28,
+    "collection_level": "district_headquarters",
+    "state_average_available": true,
+    "district_comparison_available": true,
+    "historical_enquiry_available": true,
+    "publication_note": "Dashboard data is automatically populated each evening. If a particular day's data is unavailable, the dashboard may display the latest previously available data."
+  },
+  "data_categories": [
+    "cereals",
+    "vegetables",
+    "tubers",
+    "pulses",
+    "spices_and_condiments",
+    "oils_and_oil_seeds",
+    "other_essential_commodities"
+  ],
+  "data_fields_expected": [
+    "observation_date",
+    "district",
+    "commodity",
+    "commodity_category",
+    "retail_price",
+    "unit",
+    "price_type",
+    "source_id"
+  ],
+  "atlas_usage": {
+    "purpose": "Estimate grocery and essential food commodity costs.",
+    "suitable_for": [
+      "Comparing grocery prices between districts",
+      "Checking current prices of selected essential food commodities",
+      "Tracking historical commodity price changes",
+      "Supporting food budget estimates"
+    ],
+    "not_suitable_for": [
+      "Determining restaurant meal prices",
+      "Determining hotel food prices",
+      "Estimating the exact price of a prepared dish",
+      "Treating commodity prices as a complete daily food budget"
+    ],
+    "rules": [
+      "Retrieve prices for the requested district whenever available.",
+      "Prefer the latest actual observation date, not the date the dashboard was accessed.",
+      "Check whether the displayed record is a fallback from an earlier date.",
+      "Preserve the commodity unit when calculating costs.",
+      "Do not mix wholesale and retail prices.",
+      "Do not assume a statewide average represents every local market.",
+      "Do not invent prices for commodities absent from the dataset.",
+      "Keep grocery cost estimates separate from restaurant menu observations."
+    ]
+  },
+  "ingestion": {
+    "mode": "dynamic_source",
+    "downloaded_dataset_included": false,
+    "api_endpoint_verified": false,
+    "instructions": [
+      "Use the official dashboard and price enquiry tables to inspect available records.",
+      "Identify the underlying data request or export mechanism before implementing automated ingestion.",
+      "Do not scrape undocumented endpoints without checking access conditions.",
+      "Store retrieved observations in a separate dated CSV or database table.",
+      "Retain the original source URL and observation date for every record."
+    ]
+  },
+  "licensing": {
+    "status": "reuse_terms_not_yet_verified",
+    "instructions": "Check the department's applicable reuse terms before redistributing downloaded observations."
+  },
+  "last_reviewed": "2026-12-26"
+}

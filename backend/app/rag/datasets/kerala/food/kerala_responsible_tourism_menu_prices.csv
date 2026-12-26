@@ -1,0 +1,15 @@
+
+business_name,district,food_item,minimum_price_inr,maximum_price_inr,price_unit,meal_period,source_url,source_type,observed_on,notes
+THULASI,Ernakulam,Beef Fry,120,160,per_plate,Lunch|Dinner,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range; confirm directly before treating as current
+THULASI,Ernakulam,Beef Ularthiyathu,250,330,per_plate,Lunch|Dinner,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Chemmeen Kari,190,210,per_plate,Lunch,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Chicken Curry,110,180,per_plate,Breakfast|Lunch|Dinner,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Chicken Pepper Fry,120,190,per_plate,Lunch|Dinner,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Chiratta Puttu and Cherupayar Combo,40,60,per_plate,Breakfast,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Cochin Mutton Soup,190,220,per_plate,Breakfast|Lunch|Dinner,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Appam and Chicken Stew Combo,290,360,per_plate,Breakfast,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Chemmeen Muringakka Curry,330,450,per_plate,Lunch,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Duck Mappas,120,230,per_plate,Lunch|Dinner,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Duck Roast,140,240,per_plate,Lunch,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Fish Moilee,290,390,per_plate,Breakfast|Lunch,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range
+THULASI,Ernakulam,Ghee Rice or Neichoru,120,140,per_plate,Lunch,https://www.keralatourism.org/responsible-tourism/ethnic-cuisine/unit/thulasi/1070,Kerala_Tourism_Responsible_Tourism,2026-12-26,Published listing price range

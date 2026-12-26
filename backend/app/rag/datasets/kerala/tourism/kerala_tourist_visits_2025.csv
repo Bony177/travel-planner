@@ -1,0 +1,17 @@
+
+year,district,domestic_tourist_visits,foreign_tourist_visits,data_type,source_name,source_url,notes
+2025,Alappuzha,864288,68630,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Ernakulam,4429891,276096,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Idukki,4679800,159339,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Kannur,1018129,4021,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Kasaragod,313609,4396,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Kollam,538956,11416,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Kottayam,704822,67154,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Kozhikode,1469253,20104,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Malappuram,933288,12215,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Palakkad,691851,1776,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Pathanamthitta,450227,798,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Thiruvananthapuram,4375846,166429,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Thrissur,3114696,24201,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,Wayanad,1473710,5424,DISTRICT,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Annual tourist visits
+2025,KERALA_TOTAL,25058366,821999,STATE_TOTAL,Kerala Tourism,https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf,Official state total; not an additional district

@@ -1,0 +1,327 @@
+
+{
+  "registry_version": "1.0.0",
+  "project": "ATLAS",
+  "description": "Source registry for the ATLAS India travel knowledge base. Kerala is the initial regional coverage.",
+  "last_reviewed": "2026-12-26",
+  "rules": {
+    "source_required": true,
+    "record_source_id_in_every_dataset": true,
+    "record_observation_date_for_prices": true,
+    "do_not_treat_historical_data_as_current": true,
+    "do_not_infer_missing_values": true,
+    "do_not_present_small_samples_as_regional_averages": true,
+    "official_sources_preferred": true,
+    "licence_must_be_checked_before_redistribution": true
+  },
+  "sources": [
+    {
+      "source_id": "SRC_KT_001",
+      "name": "Kerala Tourism - Tourist Statistics",
+      "publisher": "Department of Tourism, Government of Kerala",
+      "url": "https://www.keralatourism.org/touriststatistics",
+      "source_type": "official_government_portal",
+      "topics": ["tourism", "district_tourist_visits", "destination_popularity"],
+      "geographic_coverage": ["Kerala"],
+      "temporal_coverage": "Annual reports; latest listed report is 2025",
+      "access_method": "PDF reports",
+      "reliability": "high",
+      "limitations": [
+        "Tourist visits are not the same as unique individual travellers.",
+        "District totals do not describe visitor numbers at every individual attraction.",
+        "Use the reporting year stated in each report."
+      ],
+      "licence_status": "Not established; verify before redistribution"
+    },
+    {
+      "source_id": "SRC_KT_002",
+      "name": "Kerala Tourist Visits Statistics 2025",
+      "publisher": "Department of Tourism, Government of Kerala",
+      "url": "https://www.keralatourism.org/tourismstatistics/tourists_statistics_202520260507114657.pdf",
+      "source_type": "official_government_report",
+      "topics": [
+        "tourism",
+        "district_tourist_visits",
+        "destination_popularity",
+        "domestic_tourism",
+        "foreign_tourism"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "reference_period": "2025",
+      "publication_year": 2026,
+      "access_method": "PDF",
+      "reliability": "high",
+      "limitations": [
+        "Use the report's own definitions of domestic and foreign tourist visits.",
+        "Do not interpret visit counts as unique people.",
+        "Do not use district-level counts as attraction-level counts."
+      ],
+      "licence_status": "Not established; verify before redistribution"
+    },
+    {
+      "source_id": "SRC_KD_001",
+      "name": "Kerala Data Portal",
+      "publisher": "Government of Kerala",
+      "url": "https://datahub.kerala.gov.in/datasets",
+      "source_type": "official_government_open_data_portal",
+      "topics": [
+        "tourism",
+        "transport",
+        "government_statistics",
+        "regional_indicators"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "access_method": "Dataset downloads and portal visualisations",
+      "reliability": "high_when_dataset_metadata_is_available",
+      "limitations": [
+        "Check the department, reference period and definitions of each dataset.",
+        "A portal listing does not establish that every dataset is current.",
+        "Record the individual dataset source and download date."
+      ],
+      "licence_status": "Check the individual dataset terms"
+    },
+    {
+      "source_id": "SRC_KD_002",
+      "name": "Kerala Data Portal - Tourism Sector",
+      "publisher": "Government of Kerala",
+      "url": "https://datahub.kerala.gov.in/sector/tourism",
+      "source_type": "official_government_data_portal",
+      "topics": [
+        "tourism",
+        "domestic_tourist_flow",
+        "tourism_earnings",
+        "foreign_tourism"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "access_method": "CSV and portal downloads where available",
+      "reliability": "high_when_dataset_metadata_is_available",
+      "limitations": [
+        "Inspect the underlying CSV and its reference period.",
+        "Do not assume that portal indicators are real-time."
+      ],
+      "licence_status": "Check the individual dataset terms"
+    },
+    {
+      "source_id": "SRC_KD_003",
+      "name": "Kerala Online Data Repository",
+      "publisher": "Department of Economics and Statistics, Government of Kerala",
+      "url": "https://odr.ecostat.kerala.gov.in/",
+      "source_type": "official_government_data_repository",
+      "topics": [
+        "socioeconomic_data",
+        "regional_statistics",
+        "district_data",
+        "government_statistics"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "access_method": "Dataset search, previews, CSV and XLSX where available",
+      "reliability": "high_when_dataset_metadata_is_available",
+      "limitations": [
+        "Check dataset-level reference periods and geographic granularity.",
+        "Not every dataset is relevant to travel planning."
+      ],
+      "licence_status": "Check individual dataset terms"
+    },
+    {
+      "source_id": "SRC_IMD_001",
+      "name": "India Meteorological Department - Kerala Meteorological Data Supply",
+      "publisher": "India Meteorological Department, Ministry of Earth Sciences, Government of India",
+      "url": "https://mausam.imd.gov.in/thiruvananthapuram/Datasupply.php",
+      "source_type": "official_government_meteorological_source",
+      "topics": [
+        "climate",
+        "rainfall",
+        "temperature",
+        "humidity",
+        "wind",
+        "climate_normals"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "available_data_described": [
+        "Hourly, daily and monthly rainfall for selected stations",
+        "Hourly, daily and monthly temperature for selected stations",
+        "Relative humidity",
+        "Wind speed and direction",
+        "Pressure and other meteorological observations",
+        "Rainfall normals based on 1971-2020",
+        "Other climate normals based on 1991-2020"
+      ],
+      "access_method": "IMD Data Supply Portal",
+      "data_portal_url": "https://dsp.imdpune.gov.in/",
+      "reliability": "high",
+      "limitations": [
+        "Availability varies by station and data type.",
+        "Some data may require an application or payment.",
+        "A climate normal is not a forecast for a travel date."
+      ],
+      "licence_status": "Check IMD data supply terms and tariffs"
+    },
+    {
+      "source_id": "SRC_IMD_002",
+      "name": "IMD Meteorological Centre Thiruvananthapuram - Rainfall Normals",
+      "publisher": "India Meteorological Department",
+      "url": "https://mausam.imd.gov.in/imd_latest/contents/pdf/pubbrochures/Meteorological%20Centre%20Thiruvananthapuram.pdf",
+      "source_type": "official_government_publication",
+      "topics": ["climate", "monthly_rainfall_normals"],
+      "geographic_coverage": [
+        "Thiruvananthapuram",
+        "Alappuzha",
+        "Kozhikode",
+        "Kannur",
+        "Kottayam",
+        "Punalur",
+        "Palakkad",
+        "Kochi"
+      ],
+      "reference_period": "Publication's stated climatological reference period; verify before combining with newer normals",
+      "access_method": "PDF",
+      "reliability": "high",
+      "limitations": [
+        "Check the reference period printed in the document.",
+        "Do not silently combine different normal periods.",
+        "Station observations do not automatically represent an entire district."
+      ],
+      "licence_status": "Check IMD publication and data terms"
+    },
+    {
+      "source_id": "SRC_IMD_003",
+      "name": "IMD City Climatological Tables - Thiruvananthapuram",
+      "publisher": "India Meteorological Department",
+      "url": "https://city.imd.gov.in/citywx/extreme/JUN/thiruvananthapuram2.htm",
+      "source_type": "official_government_meteorological_database",
+      "topics": [
+        "climate",
+        "monthly_rainfall",
+        "temperature",
+        "rainy_days",
+        "historical_weather"
+      ],
+      "geographic_coverage": ["Thiruvananthapuram"],
+      "reference_period": "1991-2020 climatological table displayed on the page",
+      "access_method": "HTML",
+      "reliability": "high",
+      "limitations": [
+        "Station-level climatology only.",
+        "The URL includes a month-specific extreme-weather page.",
+        "Use the climatological table for normals, not as current weather."
+      ],
+      "licence_status": "Check IMD terms"
+    },
+    {
+      "source_id": "SRC_MVD_001",
+      "name": "Kerala Government Auto-rickshaw and Taxi Fare Notification",
+      "publisher": "Transport Department, Government of Kerala",
+      "url": "https://mvd.kerala.gov.in/sites/default/files/Downloads/G.O.P.No_.14-2022-TRANS.pdf",
+      "source_type": "official_government_order",
+      "topics": [
+        "transport",
+        "auto_rickshaw_fares",
+        "taxi_fares",
+        "local_transport_costs"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "effective_date": "2022-05-01",
+      "access_method": "Government Order PDF",
+      "reliability": "high_for_the_ordered_rates_during_its_validity",
+      "limitations": [
+        "This is a 2022 notification and must not be described as a verified 2026 fare schedule.",
+        "Check for later amendments before using rates in a live budget.",
+        "Actual fares may also depend on applicable rules and journey conditions."
+      ],
+      "licence_status": "Official government order; verify reuse terms"
+    },
+    {
+      "source_id": "SRC_KSRTC_001",
+      "name": "Kerala State Road Transport Corporation - Fare Information",
+      "publisher": "Kerala State Road Transport Corporation",
+      "url": "https://www.keralartc.com/about-us/fare",
+      "source_type": "official_transport_operator_page",
+      "topics": [
+        "transport",
+        "bus_fares",
+        "public_transport",
+        "minimum_fares"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "effective_date_stated_on_page": "2022-05-01",
+      "access_method": "HTML",
+      "reliability": "high_for_the_published_fare_information",
+      "limitations": [
+        "The page states that the revised fares took effect on 2022-05-01.",
+        "Do not assume the page confirms every current route, service or fare revision.",
+        "Route-specific fares should be obtained from current operator information."
+      ],
+      "licence_status": "Check website terms"
+    },
+    {
+      "source_id": "SRC_KSDMA_001",
+      "name": "Kerala State Disaster Management Authority - Disaster Management Directory 2026",
+      "publisher": "Kerala State Disaster Management Authority, Government of Kerala",
+      "url": "https://sdma.kerala.gov.in/wp-content/uploads/2026/06/Directory-wpn.pdf",
+      "source_type": "official_government_emergency_directory",
+      "topics": [
+        "travel_safety",
+        "emergency_contacts",
+        "disaster_management",
+        "floods",
+        "weather_hazards"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "publication_year": 2026,
+      "access_method": "PDF",
+      "reliability": "high",
+      "limitations": [
+        "Recheck contact numbers before publishing them in the application.",
+        "Emergency contacts may change.",
+        "This directory does not replace live official warnings."
+      ],
+      "licence_status": "Check publication terms"
+    },
+    {
+      "source_id": "SRC_KSDMA_002",
+      "name": "Kerala State Disaster Management Authority - Emergency Preparedness",
+      "publisher": "Kerala State Disaster Management Authority, Government of Kerala",
+      "url": "https://sdma.kerala.gov.in/",
+      "source_type": "official_government_disaster_management_portal",
+      "topics": [
+        "travel_safety",
+        "monsoon_safety",
+        "landslides",
+        "floods",
+        "warnings",
+        "preparedness"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "access_method": "Official portal and publications",
+      "reliability": "high",
+      "limitations": [
+        "Use current alerts for time-sensitive hazard information.",
+        "General preparedness documents are not live location-specific warnings."
+      ],
+      "licence_status": "Check individual publication terms"
+    },
+    {
+      "source_id": "SRC_KT_003",
+      "name": "Kerala Tourism - Official Destination and Travel Information",
+      "publisher": "Department of Tourism, Government of Kerala",
+      "url": "https://www.keralatourism.org/",
+      "source_type": "official_tourism_portal",
+      "topics": [
+        "destinations",
+        "attractions",
+        "culture",
+        "activities",
+        "travel_guidance"
+      ],
+      "geographic_coverage": ["Kerala"],
+      "access_method": "Official website",
+      "reliability": "high_for_published_government_information",
+      "limitations": [
+        "Verify opening hours, access restrictions and prices with the responsible operator.",
+        "Promotional descriptions should not be treated as independent reviews.",
+        "Do not infer live availability from destination descriptions."
+      ],
+      "licence_status": "Check website terms"
+    }
+  ]
+}

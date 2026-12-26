@@ -1,0 +1,112 @@
+
+{
+  "dataset_id": "D20",
+  "dataset_name": "Kerala District Monthly Rainfall Normals",
+  "file_name": "kerala_district_monthly_rainfall_normals.csv",
+  "relative_path": "datasets/kerala/climate/kerala_district_monthly_rainfall_normals.csv",
+  "category": "climate",
+  "geographic_coverage": {
+    "country": "India",
+    "state": "Kerala",
+    "level": "district",
+    "district_count": 14,
+    "districts": [
+      "Alappuzha",
+      "Ernakulam",
+      "Idukki",
+      "Kannur",
+      "Kasaragod",
+      "Kollam",
+      "Kottayam",
+      "Kozhikode",
+      "Malappuram",
+      "Palakkad",
+      "Pathanamthitta",
+      "Thiruvananthapuram",
+      "Thrissur",
+      "Wayanad"
+    ],
+    "administrative_boundary_reference": "Districts existing as of 2025-01-01"
+  },
+  "source": {
+    "source_id": "SRC_IMD_CLIMATE_KERALA_2026",
+    "publisher": "India Meteorological Department",
+    "department": "Ministry of Earth Sciences, Government of India",
+    "document_title": "Climate of Kerala",
+    "publication_year": 2026,
+    "report_number": "ESSO/MoES/IMD/CRS/CLI-REP(KER)/01(2026)/21",
+    "series": "Climatological Summaries of States Series - No. 29",
+    "table": "Table V",
+    "printed_pages": [
+      63,
+      64
+    ],
+    "pdf_url": "https://imdpune.gov.in/library/public/Climate%20of%20Kerala.pdf",
+    "source_url": "https://imdpune.gov.in/library/public/Climate%20of%20Kerala.pdf#page=74",
+    "access_date": "2026-12-26",
+    "source_type": "official_government_publication",
+    "source_reliability": "official",
+    "licence_status": "No explicit open-data licence identified for the transcribed dataset. Retain attribution and check applicable reuse terms before redistribution."
+  },
+  "temporal_coverage": {
+    "normal_period": "1971-2020",
+    "data_type": "long_period_climatological_normal",
+    "is_current_weather": false,
+    "is_forecast": false
+  },
+  "measurements": [
+    {
+      "column": "normal_rainfall_mm",
+      "source_row_label": "a",
+      "description": "Mean monthly and annual normal rainfall",
+      "unit": "millimetres",
+      "interpretation": "Long-period average rainfall for the corresponding district and month."
+    },
+    {
+      "column": "average_rainy_days",
+      "source_row_label": "b",
+      "description": "Average number of rainy days",
+      "unit": "days",
+      "rainy_day_threshold_mm": 2.5,
+      "interpretation": "Average number of days receiving at least 2.5 mm of rainfall."
+    }
+  ],
+  "data_quality": {
+    "status": "official_values_transcribed",
+    "verification_method": "Values transcribed against IMD Climate of Kerala 2026, Table V, pages 63-64.",
+    "district_coverage_complete": true,
+    "monthly_coverage_complete": true,
+    "annual_values_included": true,
+    "known_limitations": [
+      "District-level normals do not describe the exact weather at an individual attraction.",
+      "Rainfall normals do not predict rainfall on a particular travel date.",
+      "Rainfall can vary substantially within a district because of elevation and geography.",
+      "The normal period is 1971-2020 and should not be presented as a recent observed rainfall year.",
+      "The dataset contains climatological averages, not daily or hourly observations."
+    ]
+  },
+  "atlas_usage": {
+    "enabled": true,
+    "recommended_components": [
+      "RAG climate retrieval",
+      "Destination climate summaries",
+      "Month-based travel guidance",
+      "Itinerary weather-risk context"
+    ],
+    "query_examples": [
+      "What is the normal rainfall in Idukki in July?",
+      "Which Kerala districts have higher normal rainfall in June?",
+      "How many rainy days does Wayanad typically receive in August?"
+    ],
+    "rules": [
+      "Filter by district and metric before retrieving values.",
+      "Use normal_rainfall_mm for rainfall amount.",
+      "Use average_rainy_days for rainy-day frequency.",
+      "Always disclose the 1971-2020 reference period.",
+      "Never describe climatological normals as a live forecast.",
+      "Use a live weather provider for date-specific forecasts.",
+      "Preserve the IMD source attribution in generated answers."
+    ]
+  },
+  "last_reviewed": "2026-12-26"
+}

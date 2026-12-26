@@ -1,0 +1,85 @@
+
+{
+  "dataset_id": "KL_TRANSPORT_KOCHI_METRO_GTFS",
+  "dataset_name": "Kochi Metro GTFS Static Feed",
+  "geographic_coverage": {
+    "country": "India",
+    "state": "Kerala",
+    "city": "Kochi"
+  },
+  "publisher": "Kochi Metro Rail Limited",
+  "publisher_type": "official_transport_operator",
+  "data_format": "GTFS",
+  "dataset_type": "public_transport_schedule_and_network",
+  "official_portal": "https://corporate.kochimetro.org/open-data",
+  "official_download_page": "https://kochimetro.org/open-data/",
+  "download_url": "http://kochimetro.org/opendata/KMRLOpenData.zip",
+  "license": {
+    "name": "KMRL Open Data Terms of Use",
+    "url": "https://kochimetro.org/opendata/TermsOfUse.pdf",
+    "commercial_use": "permitted_subject_to_terms",
+    "redistribution": "permitted_subject_to_terms",
+    "attribution_required": true,
+    "required_attribution": "Contains data provided by Kochi Metro Rail Limited",
+    "endorsement_prohibited": true
+  },
+  "feed_information": {
+    "format": "GTFS Static",
+    "known_archived_version": {
+      "version_id": "777b9972cb9528180f21cfcc2180e75ef4a90cf3",
+      "fetched_date": "2025-03-13",
+      "service_start_date": "2024-08-12",
+      "service_end_date": "2025-12-31",
+      "source": "Transitland",
+      "source_url": "https://www.transit.land/data/feeds/f-t9y3-kochimetro/versions/777b9972cb9528180f21cfcc2180e75ef4a90cf3"
+    },
+    "local_download_status": "NOT_DOWNLOADED",
+    "local_validation_status": "NOT_VALIDATED",
+    "current_service_validity": "UNCONFIRMED"
+  },
+  "expected_gtfs_files": [
+    "agency.txt",
+    "stops.txt",
+    "routes.txt",
+    "trips.txt",
+    "stop_times.txt",
+    "calendar.txt",
+    "calendar_dates.txt",
+    "shapes.txt",
+    "fare_attributes.txt",
+    "fare_rules.txt",
+    "feed_info.txt"
+  ],
+  "potential_information": [
+    "operator_details",
+    "station_names",
+    "station_coordinates",
+    "route_information",
+    "trip_information",
+    "scheduled_stop_times",
+    "service_calendar",
+    "route_geometry",
+    "fare_information",
+    "transfer_information"
+  ],
+  "limitations": [
+    "The archived feed version has a service end date of 2025-12-31.",
+    "The archived version must not be treated as a current 2026 timetable.",
+    "A successful download does not prove that the feed is current.",
+    "GTFS static data does not establish real-time train positions.",
+    "Scheduled services can change.",
+    "Fare information must be checked against current official KMRL information.",
+    "The exact files included must be verified after downloading."
+  ],
+  "update_policy": {
+    "check_official_portal_before_use": true,
+    "validate_feed_dates": true,
+    "validate_required_gtfs_files": true,
+    "record_download_date": true,
+    "record_feed_version": true,
+    "recheck_service_calendar": true,
+    "never_assume_current_service": true
+  },
+  "attribution": "Contains data provided by Kochi Metro Rail Limited",
+  "last_researched": "2026-12-26"
+}
