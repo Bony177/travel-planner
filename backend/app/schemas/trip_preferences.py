@@ -44,12 +44,18 @@ class TripPreferences(BaseModel):
         description="Number of travellers. Use null if not specified."
     )
 
+    adults: int | None = Field(default=None, description="Number of adults when supplied separately.")
+    children_count: int = Field(default=0, description="Number of children in the travelling party.")
+    children_ages: list[int] = Field(default_factory=list, description="Child ages when provided; empty means unknown.")
+
     accommodation_level: Literal[
         "budget", "mid-range", "luxury", "homestay"
     ] | None = Field(
         default=None,
         description="Preferred accommodation type. Use null if not specified."
     )
+
+    accommodation_type: str | None = Field(default=None, description="Property kind such as hotel, resort, or homestay.")
 
     nightly_budget: float | None = Field(
         default=None,
@@ -71,11 +77,25 @@ class TripPreferences(BaseModel):
         description="Trip end date when provided."
     )
 
-    @field_validator("duration_days", "traveller_count")
+    @field_validator("duration_days", "traveller_count", "adults")
     @classmethod
     def validate_positive_numbers(cls, value):
         if value is not None and value <= 0:
             raise ValueError("Value must be greater than zero.")
+        return value
+
+    @field_validator("children_ages")
+    @classmethod
+    def validate_children_ages(cls, value):
+        if any(age < 0 or age > 17 for age in value):
+            raise ValueError("Children ages must be between 0 and 17.")
+        return value
+
+    @field_validator("children_count")
+    @classmethod
+    def validate_children_count(cls, value):
+        if value < 0:
+            raise ValueError("Children count cannot be negative.")
         return value
 
     @field_validator("budget")

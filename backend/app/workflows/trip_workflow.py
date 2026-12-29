@@ -179,12 +179,13 @@ def _build_nodes(research_agent, accommodation_agent, engines):
         p = TripPreferences.model_validate(s["preferences"])
         distance = sum(float(r.get("total_distance_km") or 0) for r in s.get("routes_by_day", {}).values())
         price = (s.get("selected_accommodation") or {}).get("price_per_night")
-        args = {"travellers": p.traveller_count or 1, "days": p.duration_days,
+        travellers = (p.adults if p.adults is not None else (p.traveller_count or 1)) + (p.children_count or len(p.children_ages))
+        args = {"travellers": travellers, "days": p.duration_days,
                 "nights": max(p.duration_days - 1, 0), "distance_km": distance,
                 "attractions": s.get("selected_attractions", []), "user_budget": p.budget}
         if price is not None:
             args["accommodation_cost_per_room"] = price
-            args["rooms"] = max(1, ((p.traveller_count or 1) + 1) // 2)
+            args["rooms"] = max(1, (travellers + 1) // 2)
         breakdown = engines["budget"](**args)
         if price is None and isinstance(breakdown.get("breakdown"), dict):
             accommodation = breakdown["breakdown"].get("accommodation", {})

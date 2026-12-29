@@ -55,7 +55,7 @@ class AccommodationAgent:
                 interpreted = self.llm.generate_json(
                     prompt=request,
                     system_instruction=(
-                        "Extract the accommodation level, approximate nightly budget, "
+                    "Extract accommodation type and level, approximate nightly budget, "
                         "and accommodation preferences. Return JSON."
                     ),
                 )
@@ -104,19 +104,14 @@ class AccommodationAgent:
                 search_destinations = [destination]
 
             options = []
+            warnings = []
             for area in search_destinations:
                 try:
                     options.extend(
                         search_accommodations(area, preferences, provider=self.provider)
                     )
                 except Exception as error:
-                    return {
-                        "destination": destination,
-                        "preferences": preferences,
-                        "recommendations": [],
-                        "search_status": "failed",
-                        "warnings": [f"Accommodation search failed: {error}"],
-                    }
+                    warnings.append(f"Accommodation search failed for {area}: {error}")
 
             deduplicated = {}
             for option in options:
@@ -124,6 +119,47 @@ class AccommodationAgent:
                 if identity:
                     deduplicated[identity] = option
             options = list(deduplicated.values())
+
+            # Apply only filters backed by provider data. Unknown prices and
+            # unknown room occupancy remain eligible and are labelled below.
+            target_price = preferences.get("nightly_budget")
+            target_level = str(preferences.get("accommodation_type") or preferences.get("accommodation_level") or "").lower()
+            aliases = {"mid-range": ("hotel",), "luxury": ("resort", "luxury", "hotel"),
+                       "budget": ("budget", "hostel", "hotel"), "homestay": ("homestay", "guest house")}
+            type_tokens = aliases.get(target_level, (target_level,)) if target_level else ()
+            filtered = []
+            for option in options:
+                category = str(option.get("category") or "").lower()
+                type_known = any(token in category for token in (
+                    "hotel", "resort", "motel", "hostel", "guest_house", "homestay", "cottage"
+                ))
+                if type_tokens and type_known and not any(token in category for token in type_tokens):
+                    continue
+                price = option.get("price_per_night")
+                if target_price is not None and price is not None:
+                    try:
+                        if float(price) > float(target_price):
+                            continue
+                    except (TypeError, ValueError):
+                        pass
+                occupancy = option.get("max_occupancy")
+                adults = preferences.get("adults")
+                children = preferences.get("children_count") or len(preferences.get("children_ages") or [])
+                travellers = adults + children if adults is not None else preferences.get("traveller_count")
+                if travellers is None:
+                    travellers = children or 0
+                if occupancy is not None and travellers:
+                    try:
+                        if int(occupancy) < int(travellers):
+                            continue
+                    except (TypeError, ValueError):
+                        pass
+                option.setdefault("result_type", "recommendation")
+                option.setdefault("availability_status", "unknown")
+                option.setdefault("availability_confirmed", False)
+                option.setdefault("price_status", "available" if price is not None else "unknown")
+                filtered.append(option)
+            options = filtered
 
             for option in options:
                 if option.get("latitude") is not None and option.get("longitude") is not None and attraction_locations:
@@ -139,6 +175,10 @@ class AccommodationAgent:
                     ]
                     if distances:
                         option["distance_from_itinerary_km"] = round(min(distances), 2)
+                    else:
+                        option["distance_from_itinerary_km"] = None
+                else:
+                    option["distance_from_itinerary_km"] = None
         except Exception as error:
             return {
                 "destination": destination,
@@ -152,6 +192,6 @@ class AccommodationAgent:
             "destination": destination,
             "preferences": preferences,
             "recommendations": ranked,
-            "search_status": "completed" if ranked else "no_results",
-            "warnings": [] if ranked else ["No accommodation options were returned."],
+            "search_status": "completed" if ranked else ("failed" if warnings and not options else "no_results"),
+            "warnings": warnings + ([] if ranked else ["No accommodation options matched the available search criteria."]),
         }

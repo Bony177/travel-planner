@@ -59,3 +59,20 @@ def test_accommodation_agent_no_results_and_provider_failure():
     )
     assert failed["search_status"] == "failed"
     assert failed["recommendations"] == []
+
+
+def test_budget_and_supported_occupancy_filters_keep_unknowns():
+    provider = MockAccommodationProvider([
+        {"place_id": "over", "name": "Over budget", "category": "hotel", "price_per_night": 4000},
+        {"place_id": "too-small", "name": "Small", "category": "hotel", "max_occupancy": 2},
+        {"place_id": "unknown", "name": "Unknown details", "category": "hotel"},
+    ])
+    result = AccommodationAgent(provider=provider).recommend("Munnar", {
+        "accommodation_level": "mid-range", "nightly_budget": 3000,
+        "adults": 2, "children_count": 1,
+    })
+    names = {item["name"] for item in result["recommendations"]}
+    assert names == {"Unknown details"}
+    item = result["recommendations"][0]
+    assert item["price_status"] == "unknown"
+    assert item["availability_confirmed"] is False

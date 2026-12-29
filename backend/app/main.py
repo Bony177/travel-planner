@@ -14,7 +14,7 @@ from app.schemas.trip import (
 from app.database.connection import engine, SessionLocal, Base
 from app.models import Trip, TripState
 from fastapi import FastAPI, HTTPException
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 from sqlalchemy.orm import Session
 from fastapi.middleware.cors import CORSMiddleware
 from app.schemas.trip_preferences import TripPreferences
@@ -77,6 +77,16 @@ def _log_itinerary_performance(metrics: dict) -> None:
 
 # Create database tables
 Base.metadata.create_all(bind=engine)
+
+# create_all does not add columns to databases created by earlier ATLAS builds.
+# These nullable guest-detail columns keep existing trip rows readable.
+with engine.begin() as connection:
+    trip_state_columns = {column["name"] for column in inspect(connection).get_columns("trip_states")}
+    for column_name, sql_type in (("adults", "INTEGER"), ("children_count", "INTEGER"), ("children_ages", "JSON"),
+                                  ("start_date", "VARCHAR(10)"), ("end_date", "VARCHAR(10)"),
+                                  ("accommodation_type", "VARCHAR(50)")):
+        if column_name not in trip_state_columns:
+            connection.execute(text(f"ALTER TABLE trip_states ADD COLUMN {column_name} {sql_type}"))
 
 app = FastAPI(
     title="ATLAS API",
@@ -166,6 +176,12 @@ def create_trip(trip: TripCreate):
                 budget = budget if budget is not None else interpreted.budget
                 if trip.traveller_count == 1 and interpreted.traveller_count is not None:
                     trip.traveller_count = interpreted.traveller_count
+                if trip.adults is None:
+                    trip.adults = interpreted.adults
+                if trip.children_count == 0:
+                    trip.children_count = interpreted.children_count
+                if not trip.children_ages:
+                    trip.children_ages = interpreted.children_ages
                 if not trip.interests:
                     trip.interests = interpreted.interests
                 if trip.travel_style is None:
@@ -174,8 +190,14 @@ def create_trip(trip: TripCreate):
                     trip.travel_preference = interpreted.travel_preference
                 if trip.accommodation_level is None:
                     trip.accommodation_level = interpreted.accommodation_level
+                if trip.accommodation_type is None:
+                    trip.accommodation_type = interpreted.accommodation_type
                 if trip.nightly_budget is None:
                     trip.nightly_budget = interpreted.nightly_budget
+                if trip.start_date is None:
+                    trip.start_date = interpreted.start_date
+                if trip.end_date is None:
+                    trip.end_date = interpreted.end_date
                 if not trip.accommodation_preferences:
                     trip.accommodation_preferences = interpreted.accommodation_preferences
             except Exception as error:
@@ -204,10 +226,16 @@ def create_trip(trip: TripCreate):
         state = TripState(
             trip_id=new_trip.id,
             traveller_count=trip.traveller_count,
+            adults=trip.adults,
+            children_count=trip.children_count,
+            children_ages=trip.children_ages,
+            start_date=trip.start_date,
+            end_date=trip.end_date,
             interests=trip.interests,
             travel_style=trip.travel_style,
             travel_preference=trip.travel_preference,
             accommodation_level=trip.accommodation_level,
+            accommodation_type=trip.accommodation_type,
             nightly_budget=trip.nightly_budget,
             accommodation_preferences=trip.accommodation_preferences,
             natural_language_request=trip.natural_language_request,
@@ -253,8 +281,14 @@ def get_trip(trip_id: int):
             "budget": trip.budget,
             "stage": get_trip_state(db, trip_id).stage,
             "traveller_count": get_trip_state(db, trip_id).traveller_count,
+            "adults": get_trip_state(db, trip_id).adults,
+            "children_count": get_trip_state(db, trip_id).children_count or 0,
+            "children_ages": get_trip_state(db, trip_id).children_ages or [],
+            "start_date": get_trip_state(db, trip_id).start_date,
+            "end_date": get_trip_state(db, trip_id).end_date,
             "interests": get_trip_state(db, trip_id).interests,
             "accommodation_level": get_trip_state(db, trip_id).accommodation_level,
+            "accommodation_type": get_trip_state(db, trip_id).accommodation_type,
             "created_at": trip.created_at
         }
 
@@ -282,6 +316,16 @@ def update_trip(trip_id: int, trip_data: TripUpdate):
         state = get_trip_state(db, trip_id)
         if trip_data.traveller_count is not None:
             state.traveller_count = trip_data.traveller_count
+        if trip_data.adults is not None:
+            state.adults = trip_data.adults
+        if trip_data.children_count is not None:
+            state.children_count = trip_data.children_count
+        if trip_data.children_ages is not None:
+            state.children_ages = trip_data.children_ages
+        if trip_data.start_date is not None:
+            state.start_date = trip_data.start_date
+        if trip_data.end_date is not None:
+            state.end_date = trip_data.end_date
         if trip_data.interests is not None:
             state.interests = trip_data.interests
         if trip_data.travel_style is not None:
@@ -290,6 +334,8 @@ def update_trip(trip_id: int, trip_data: TripUpdate):
             state.travel_preference = trip_data.travel_preference
         if trip_data.accommodation_level is not None:
             state.accommodation_level = trip_data.accommodation_level
+        if trip_data.accommodation_type is not None:
+            state.accommodation_type = trip_data.accommodation_type
         if trip_data.nightly_budget is not None:
             state.nightly_budget = trip_data.nightly_budget
         if trip_data.accommodation_preferences is not None:
@@ -362,7 +408,13 @@ def discover_attractions(trip_id: int):
             travel_style=state.travel_style,
             travel_preference=state.travel_preference,
             traveller_count=state.traveller_count or 1,
+            adults=state.adults,
+            children_count=state.children_count or 0,
+            children_ages=state.children_ages or [],
+            start_date=state.start_date,
+            end_date=state.end_date,
             accommodation_level=state.accommodation_level,
+            accommodation_type=state.accommodation_type,
             nightly_budget=state.nightly_budget,
             accommodation_preferences=state.accommodation_preferences or [],
         )
@@ -584,7 +636,13 @@ def generate_itinerary(trip_id: int):
             travel_style=state.travel_style,
             travel_preference=state.travel_preference,
             traveller_count=state.traveller_count or 1,
+            adults=state.adults,
+            children_count=state.children_count or 0,
+            children_ages=state.children_ages or [],
+            start_date=state.start_date,
+            end_date=state.end_date,
             accommodation_level=state.accommodation_level,
+            accommodation_type=state.accommodation_type,
             nightly_budget=state.nightly_budget,
             accommodation_preferences=state.accommodation_preferences or [],
         )
@@ -683,9 +741,10 @@ def calculate_final_budget(db: Session, trip_id: int) -> dict:
     selected = selected_attractions(state)
     accommodation = state.selected_accommodation or {}
     accommodation_price = accommodation.get("price_per_night")
+    travellers = (state.adults if state.adults is not None else (state.traveller_count or 1)) + (state.children_count or len(state.children_ages or []))
 
     budget_kwargs = {
-        "travellers": state.traveller_count or 1,
+        "travellers": travellers,
         "days": trip.days,
         "nights": max(trip.days - 1, 0),
         "distance_km": round(total_distance, 2),
@@ -694,7 +753,7 @@ def calculate_final_budget(db: Session, trip_id: int) -> dict:
     }
     if accommodation_price is not None:
         budget_kwargs["accommodation_cost_per_room"] = accommodation_price
-        budget_kwargs["rooms"] = max(1, ((state.traveller_count or 1) + 1) // 2)
+        budget_kwargs["rooms"] = max(1, (travellers + 1) // 2)
 
     budget = calculate_trip_budget(**budget_kwargs)
 
@@ -727,7 +786,7 @@ def calculate_final_budget(db: Session, trip_id: int) -> dict:
         )
 
     budget["cost_per_traveller"] = round(
-        budget["total_estimated_cost"] / (state.traveller_count or 1),
+        budget["total_estimated_cost"] / max(travellers, 1),
         2,
     )
     return budget
@@ -757,7 +816,13 @@ def recommend_accommodations(trip_id: int):
             travel_style=state.travel_style,
             travel_preference=state.travel_preference,
             traveller_count=state.traveller_count or 1,
+            adults=state.adults,
+            children_count=state.children_count or 0,
+            children_ages=state.children_ages or [],
+            start_date=state.start_date,
+            end_date=state.end_date,
             accommodation_level=state.accommodation_level,
+            accommodation_type=state.accommodation_type,
             nightly_budget=state.nightly_budget,
             accommodation_preferences=state.accommodation_preferences or [],
         )
@@ -788,7 +853,9 @@ def get_accommodations(trip_id: int):
         state = get_trip_state(db, trip_id)
         return {
             "trip_id": trip_id,
+            "stage": state.stage,
             "recommendations": state.accommodation_recommendations or [],
+            "selected_accommodation": state.selected_accommodation,
         }
     finally:
         db.close()
@@ -837,6 +904,12 @@ def select_accommodation(trip_id: int, selection: AccommodationSelection):
             db.commit()
             raise HTTPException(status_code=502, detail=f"Could not resume trip workflow: {_safe_workflow_error(error)}")
         state.final_budget = calculate_final_budget(db, trip_id)
+        state.itinerary = {
+            **(state.itinerary or {}),
+            "accommodation_recommendations": state.accommodation_recommendations or [],
+            "selected_accommodation": state.selected_accommodation,
+            "budget_breakdown": state.final_budget,
+        }
         state.stage = "final"
         db.commit()
         return {

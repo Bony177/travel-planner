@@ -28,12 +28,18 @@ class GooglePlacesAccommodationProvider:
     def search(self, destination: str, preferences: dict[str, Any]) -> list[dict[str, Any]]:
         if not self.api_key:
             raise ValueError("Google Maps API key is missing")
-        level = preferences.get("accommodation_level")
+        level = preferences.get("accommodation_type") or preferences.get("accommodation_level")
         terms = {
             "budget": "budget hotels",
             "mid-range": "mid range hotels",
             "luxury": "luxury hotels resorts",
             "homestay": "homestays",
+            "hotel": "hotels",
+            "resort": "resorts",
+            "guesthouse": "guest houses",
+            "guest house": "guest houses",
+            "hostel": "hostels",
+            "cottage": "cottages",
         }
         accommodation_type = terms.get(level, "accommodation")
         query = f"{accommodation_type} in {destination}"
@@ -46,8 +52,8 @@ class GooglePlacesAccommodationProvider:
                 "X-Goog-FieldMask": (
                     "places.id,places.displayName,places.formattedAddress,"
                     "places.location,places.types,places.rating,"
-                    "places.userRatingCount,places.priceLevel,"
-                    "places.photos"
+                    "places.userRatingCount,places.priceLevel,places.photos,"
+                    "places.websiteUri,places.nationalPhoneNumber"
                 ),
             },
             json={"textQuery": query, "pageSize": 20},
@@ -68,6 +74,10 @@ class GooglePlacesAccommodationProvider:
                 "rating_count": place.get("userRatingCount"),
                 "price_per_night": None,
                 "price_level": place.get("priceLevel"),
+                "website": place.get("websiteUri"),
+                "phone": place.get("nationalPhoneNumber"),
+                "data_source": "google_places",
+                "result_type": "recommendation",
                 "availability_status": "unknown",
                 "availability_confirmed": False,
                 "place_id": place.get("id"),
