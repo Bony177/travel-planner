@@ -1,5 +1,6 @@
 import json
 import os
+import pytest
 
 from dotenv import load_dotenv
 
@@ -8,6 +9,11 @@ from app.workflows.trip_planning_workflow import plan_trip
 
 
 load_dotenv(".env")
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("ATLAS_RUN_LIVE_TESTS") != "1",
+    reason="Live Google Places integration requires ATLAS_RUN_LIVE_TESTS=1.",
+)
 
 
 def test_complete_live_munnar_pipeline():

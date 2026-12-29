@@ -1,3 +1,8 @@
+import os
+import pytest
+
+if os.getenv("ATLAS_RUN_LIVE_TESTS") != "1":
+    pytest.skip("Live Google Places demo requires ATLAS_RUN_LIVE_TESTS=1.", allow_module_level=True)
 
 from app.tools.location_tools import search_attractions_tool
 from app.engines.location_validation import validate_locations

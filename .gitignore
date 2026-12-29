@@ -27,3 +27,32 @@ Thumbs.db
 .env
 __pycache__/
 *.pyc
+
+# ATLAS RAG runtime data and local test artifacts
+backend/app/rag/storage/
+backend/.rag_test_workspace/
+backend/.rag_test_tmp/
+
+
+
+# Local database files
+*.db
+*.sqlite
+*.sqlite3
+*.db-shm
+*.db-wal
+*.sqlite-shm
+*.sqlite-wal
+
+# Local project archives
+backend.zip
+
+# Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Environment secrets
+.env
+.env.*
+!.env.example

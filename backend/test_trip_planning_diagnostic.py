@@ -1,6 +1,7 @@
 
 import json
 import os
+import pytest
 from collections import defaultdict
 
 from dotenv import load_dotenv
@@ -12,6 +13,11 @@ from app.engines.day_allocation import allocate_days
 
 
 load_dotenv(".env")
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("ATLAS_RUN_LIVE_TESTS") != "1",
+    reason="Live Google Places/Routes diagnostic requires ATLAS_RUN_LIVE_TESTS=1.",
+)
 
 
 def print_json(title, data):

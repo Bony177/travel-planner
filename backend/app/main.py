@@ -24,8 +24,19 @@ from app.agents.accommodation_agent import AccommodationAgent
 from app.workflows.trip_planning_workflow import plan_trip
 from app.engines.location_validation import validate_locations
 from app.engines.budget_calculation import calculate_trip_budget
+from app.workflows.trip_workflow import get_trip_graph, trip_thread_config, resume_trip
 
 logger = logging.getLogger(__name__)
+
+
+def _safe_workflow_error(error: Exception) -> str:
+    """Keep useful workflow errors while removing configured credential values."""
+    message = str(error)
+    for key_name in ("GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "DB_PASSWORD"):
+        secret = os.getenv(key_name)
+        if secret:
+            message = message.replace(secret, "[redacted]")
+    return message[:1000]
 
 
 _ITINERARY_PERFORMANCE_STAGES = (
@@ -355,21 +366,34 @@ def discover_attractions(trip_id: int):
             nightly_budget=state.nightly_budget,
             accommodation_preferences=state.accommodation_preferences or [],
         )
+        preferences = request if isinstance(request, TripPreferences) else TripPreferences.model_validate(request)
         try:
-            result = TravelResearchAgent(llm=llm).research(request)
+            graph = get_trip_graph()
+            checkpoint = graph.get_state(trip_thread_config(trip_id))
+            if checkpoint.values.get("research_result"):
+                graph_state = checkpoint.values
+            else:
+                graph_state = graph.invoke({"trip_id": str(trip_id), "preferences": preferences.model_dump()},
+                                           config=trip_thread_config(trip_id))
         except Exception as error:
-            raise HTTPException(status_code=502, detail=f"Attraction discovery failed: {error}")
+            logger.error("Trip workflow research failed for trip %s (%s)", trip_id, type(error).__name__)
+            state.stage = "failed"
+            db.commit()
+            raise HTTPException(status_code=502, detail=f"Attraction discovery failed: {_safe_workflow_error(error)}")
 
-        state.discovered_attractions = result["discovered_attractions"]
+        result = graph_state.get("research_result", {})
+        state.discovered_attractions = graph_state.get("discovered_attractions", [])
         state.selected_place_ids = []
         state.selection_review = {}
         state.itinerary = {}
         state.accommodation_recommendations = []
         state.selected_accommodation = None
         state.final_budget = {}
-        state.stage = "discover"
+        state.stage = "awaiting_attraction_selection"
         db.commit()
-        return result
+        return {**result, "workflow_status": state.stage,
+                "approved_attractions": graph_state.get("approved_attractions", []),
+                "flagged_attractions": graph_state.get("flagged_attractions", [])}
     finally:
         db.close()
 
@@ -564,22 +588,60 @@ def generate_itinerary(trip_id: int):
             nightly_budget=state.nightly_budget,
             accommodation_preferences=state.accommodation_preferences or [],
         )
+        result = None
         try:
-            result = plan_trip(
-                preferences,
-                search_fn=lambda destination: selected,
-                daily_limit_minutes=360,
-                performance_metrics=performance,
-            )
+            checkpoint = get_trip_graph().get_state(trip_thread_config(trip_id))
+            if checkpoint.values.get("result"):
+                graph_state = checkpoint.values
+            elif not checkpoint.values:
+                # Preserve the pre-LangGraph API path for trips created or loaded
+                # before a workflow checkpoint exists (including database restores).
+                result = plan_trip(
+                    preferences,
+                    search_fn=lambda destination: selected,
+                    daily_limit_minutes=360,
+                    performance_metrics=performance,
+                )
+                graph_state = {
+                    "discovered_attractions": state.discovered_attractions or [],
+                    "validated_attractions": result.get("attractions", {}).get("validated", []),
+                    "approved_attractions": result.get("attractions", {}).get("approved", []),
+                    "flagged_attractions": result.get("attractions", {}).get("flagged", []),
+                    "grouping": result.get("grouping", {}), "allocation": result.get("allocation", {}),
+                    "daily_itinerary": result.get("daily_itinerary", []),
+                    "budget_breakdown": result.get("budget_breakdown", {}),
+                    "validation": result.get("validation", {}), "warnings": result.get("warnings", []),
+                    "is_complete": result.get("is_complete", False),
+                    "accommodation_recommendations": [],
+                }
+            else:
+                graph_state = resume_trip(get_trip_graph(), trip_id, {"place_ids": state.selected_place_ids})
+            if result is None:
+                result = {
+                    "destination": trip.destination, "duration_days": trip.days, "budget": trip.budget,
+                    "attractions": {"discovered": graph_state.get("discovered_attractions", []),
+                        "validated": graph_state.get("validated_attractions", []),
+                        "approved": graph_state.get("approved_attractions", []),
+                        "flagged": graph_state.get("flagged_attractions", [])},
+                    "grouping": graph_state.get("grouping", {}), "allocation": graph_state.get("allocation", {}),
+                    "daily_itinerary": graph_state.get("daily_itinerary", []),
+                    "budget_breakdown": graph_state.get("budget_breakdown", {}),
+                    "validation": graph_state.get("validation", {}), "warnings": graph_state.get("warnings", []),
+                    "is_complete": graph_state.get("is_complete", False),
+                }
         except Exception as error:
-            raise HTTPException(status_code=502, detail=f"Itinerary generation failed: {error}")
+            logger.error("Trip workflow planning failed for trip %s (%s)", trip_id, type(error).__name__)
+            state.stage = "failed"
+            db.commit()
+            raise HTTPException(status_code=502, detail=f"Itinerary generation failed: {_safe_workflow_error(error)}")
 
         persistence_started = time.perf_counter()
         state.itinerary = result
-        state.accommodation_recommendations = []
+        state.discovered_attractions = graph_state.get("discovered_attractions", state.discovered_attractions)
+        state.accommodation_recommendations = graph_state.get("accommodation_recommendations", [])
         state.selected_accommodation = None
         state.final_budget = {}
-        state.stage = "itinerary"
+        state.stage = ("awaiting_accommodation_selection" if state.accommodation_recommendations else "itinerary")
         db.commit()
         performance["database_persistence_seconds"] = (
             time.perf_counter() - persistence_started
@@ -682,6 +744,11 @@ def recommend_accommodations(trip_id: int):
         if not state.itinerary:
             raise HTTPException(status_code=409, detail="Generate the itinerary before recommending accommodation.")
 
+        if state.accommodation_recommendations:
+            return {"destination": trip.destination,
+                    "recommendations": state.accommodation_recommendations,
+                    "search_status": "completed", "workflow_status": state.stage, "warnings": []}
+
         preferences = TripPreferences(
             destination=trip.destination,
             duration_days=trip.days,
@@ -699,15 +766,17 @@ def recommend_accommodations(trip_id: int):
             llm = LLMClient()
         except Exception:
             llm = None
-        result = AccommodationAgent(llm=llm).recommend(
-            trip.destination,
-            preferences,
-            itinerary=state.itinerary,
-        )
-        state.accommodation_recommendations = result["recommendations"]
-        state.stage = "accommodation"
+        try:
+            checkpoint = get_trip_graph().get_state(trip_thread_config(trip_id))
+            values = checkpoint.values
+            result = values.get("accommodation_result") or AccommodationAgent(llm=llm).recommend(
+                trip.destination, preferences, itinerary=state.itinerary)
+        except Exception as error:
+            raise HTTPException(status_code=502, detail=f"Accommodation recommendation failed: {error}")
+        state.accommodation_recommendations = result.get("recommendations", [])
+        state.stage = "awaiting_accommodation_selection"
         db.commit()
-        return result
+        return {**result, "workflow_status": state.stage}
     finally:
         db.close()
 
@@ -758,6 +827,15 @@ def select_accommodation(trip_id: int, selection: AccommodationSelection):
         if key not in options:
             raise HTTPException(status_code=422, detail="Accommodation must be selected from recommendations.")
         state.selected_accommodation = dict(options[key])
+        try:
+            checkpoint = get_trip_graph().get_state(trip_thread_config(trip_id))
+            if checkpoint.values and not checkpoint.values.get("result"):
+                resume_trip(get_trip_graph(), trip_id, {"place_id": key})
+        except Exception as error:
+            logger.error("Trip workflow accommodation resume failed for trip %s (%s)", trip_id, type(error).__name__)
+            state.stage = "failed"
+            db.commit()
+            raise HTTPException(status_code=502, detail=f"Could not resume trip workflow: {_safe_workflow_error(error)}")
         state.final_budget = calculate_final_budget(db, trip_id)
         state.stage = "final"
         db.commit()

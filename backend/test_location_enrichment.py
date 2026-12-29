@@ -1,3 +1,9 @@
+import os
+import pytest
+
+if os.getenv("ATLAS_RUN_LIVE_TESTS") != "1":
+    pytest.skip("Live Google Places demo requires ATLAS_RUN_LIVE_TESTS=1.", allow_module_level=True)
+
 from app.engines.location_enrichment import search_attractions
 
 attractions = search_attractions("Munnar")

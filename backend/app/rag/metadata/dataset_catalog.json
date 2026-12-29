@@ -1,6 +1,5 @@
-
 {
-  "catalog_version": "2.0.0",
+  "catalog_version": "2.1.0",
   "project": "ATLAS",
   "generated_at": "2026-12-26",
   "default_currency": "INR",
@@ -40,7 +39,7 @@
     {
       "dataset_id": "D01",
       "name": "Kochi Public Transport GTFS",
-      "file": "datasets/kerala/transport/KochiTransport.zip",
+      "file": null,
       "format": "GTFS ZIP",
       "category": "transport",
       "geography": {
@@ -66,7 +65,7 @@
       },
       "licence": "Open Database License 1.0",
       "attribution": "Jungle Bus; OpenStreetMap contributors",
-      "status": "downloaded_and_inspected",
+      "status": "not_present_in_latest_uploaded_package",
       "quality": "historical",
       "confidence": "medium",
       "suitable_for": [
@@ -84,17 +83,19 @@
         "Feed period ended in March 2023.",
         "Does not include Kochi Metro or Water Metro.",
         "Does not cover all intercity bus services.",
-        "Does not establish that a service is operating today."
+        "Does not establish that a service is operating today.",
+        "The referenced file was not present in the uploaded backend.zip snapshot; historical catalogue information is retained."
       ],
       "update_frequency": "Requires replacement with a current operator feed",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": true
+      "requires_attribution": true,
+      "previous_file_reference": "datasets/kerala/transport/KochiTransport.zip"
     },
     {
       "dataset_id": "D02",
       "name": "India Railway Station Locations - DataMeet",
-      "file": "datasets/india/transport/datameet_stations.json",
+      "file": null,
       "format": "GeoJSON",
       "category": "transport",
       "geography": {
@@ -109,7 +110,7 @@
         "kerala_tagged": 87
       },
       "licence": "CC0",
-      "status": "downloaded_and_inspected",
+      "status": "not_present_in_latest_uploaded_package",
       "quality": "historical",
       "confidence": "medium",
       "suitable_for": [
@@ -127,17 +128,19 @@
         "Dataset is approximately from 2016.",
         "Some records have missing state information.",
         "Some features have null geometry.",
-        "Station locations and operational status need current verification."
+        "Station locations and operational status need current verification.",
+        "The referenced file was not present in the uploaded backend.zip snapshot; historical catalogue information is retained."
       ],
       "update_frequency": "Replace or validate against a current railway source",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": false
+      "requires_attribution": false,
+      "previous_file_reference": "datasets/india/transport/datameet_stations.json"
     },
     {
       "dataset_id": "D03",
       "name": "Kerala Railway Station Subset",
-      "file": "datasets/kerala/transport/datameet_stations_kerala.geojson",
+      "file": null,
       "format": "GeoJSON",
       "category": "transport",
       "geography": {
@@ -151,7 +154,7 @@
         "stations": 87
       },
       "licence": "CC0 inherited from parent dataset",
-      "status": "derived",
+      "status": "not_present_in_latest_uploaded_package",
       "quality": "historical",
       "confidence": "medium",
       "suitable_for": [
@@ -166,12 +169,14 @@
       "limitations": [
         "Subset was filtered using the Kerala state tag.",
         "Stations without a Kerala state tag may be missing.",
-        "Inherits the historical limitations of D02."
+        "Inherits the historical limitations of D02.",
+        "The referenced file was not present in the uploaded backend.zip snapshot; historical catalogue information is retained."
       ],
       "update_frequency": "Update when parent dataset is replaced",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": false
+      "requires_attribution": false,
+      "previous_file_reference": "datasets/kerala/transport/datameet_stations_kerala.geojson"
     },
     {
       "dataset_id": "D04",
@@ -406,7 +411,7 @@
     {
       "dataset_id": "D10",
       "name": "Kerala Tourist Visits by District - 2025",
-      "file": "datasets/kerala/tourism/district_visits_2025.csv",
+      "file": "datasets/kerala/tourism/kerala_tourist_visits_2025.csv",
       "format": "CSV",
       "category": "tourism",
       "geography": {
@@ -419,10 +424,12 @@
       "source_registry_id": "SRC_KT_002",
       "data_period": "2025",
       "record_counts": {
-        "district_records": 14
+        "rows": 15,
+        "district_records": 14,
+        "state_total_records": 1
       },
       "licence": "Not stated",
-      "status": "transcribed_totals_reconciled",
+      "status": "present_in_uploaded_package",
       "quality": "verified",
       "confidence": "high_for_transcribed_report_totals",
       "suitable_for": [
@@ -443,12 +450,13 @@
       "update_frequency": "Annual report",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": true
+      "requires_attribution": true,
+      "previous_file_reference": "datasets/kerala/tourism/district_visits_2025.csv"
     },
     {
       "dataset_id": "D11",
       "name": "Kerala KSRTC Published Fare Information",
-      "file": "datasets/kerala/transport/ksrtc_fare_rates.csv",
+      "file": "datasets/kerala/transport/ksrtc_fare_reference.csv",
       "format": "CSV",
       "category": "transport",
       "geography": {
@@ -465,7 +473,7 @@
         "rows": 12
       },
       "licence": "Not stated",
-      "status": "transcribed",
+      "status": "present_in_uploaded_package",
       "quality": "historical",
       "confidence": "high_for_transcription_of_published_values",
       "suitable_for": [
@@ -484,12 +492,13 @@
       "update_frequency": "Recheck official operator information before use",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": true
+      "requires_attribution": true,
+      "previous_file_reference": "datasets/kerala/transport/ksrtc_fare_rates.csv"
     },
     {
       "dataset_id": "D12",
       "name": "Kerala Auto-rickshaw and Taxi Fare Schedule",
-      "file": "datasets/kerala/transport/auto_taxi_fares.csv",
+      "file": "datasets/kerala/transport/auto_taxi_fare_reference.csv",
       "format": "CSV",
       "category": "transport",
       "geography": {
@@ -503,10 +512,10 @@
         "effective_from": "2022-05-01"
       },
       "record_counts": {
-        "rows": 4
+        "rows": 8
       },
       "licence": "Not stated",
-      "status": "transcribed",
+      "status": "present_in_uploaded_package",
       "quality": "historical",
       "confidence": "high_for_transcription_of_the_2022_order",
       "suitable_for": [
@@ -526,12 +535,13 @@
       "update_frequency": "Check for government amendments before use",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": true
+      "requires_attribution": true,
+      "previous_file_reference": "datasets/kerala/transport/auto_taxi_fares.csv"
     },
     {
       "dataset_id": "D13",
       "name": "Kerala Restaurant Menu Price Observations",
-      "file": "datasets/kerala/food/menu_price_observations.csv",
+      "file": "datasets/kerala/food/kerala_responsible_tourism_menu_prices.csv",
       "format": "CSV",
       "category": "food",
       "geography": {
@@ -547,10 +557,12 @@
       "source_registry_status": "individual_listing_sources_need_review",
       "data_period": "Observed 2026-12-26",
       "record_counts": {
-        "observations": 19
+        "rows": 13,
+        "businesses_represented": 1,
+        "districts_represented": 1
       },
       "licence": "Underlying listing and menu terms not established",
-      "status": "compiled",
+      "status": "present_in_uploaded_package",
       "quality": "observed_sample",
       "confidence": "low_for_regional_estimates",
       "suitable_for": [
@@ -573,12 +585,13 @@
       "update_frequency": "Collect new observations periodically",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": true
+      "requires_attribution": true,
+      "previous_file_reference": "datasets/kerala/food/menu_price_observations.csv"
     },
     {
       "dataset_id": "D14",
       "name": "Kerala Accommodation Room Price Observations",
-      "file": "datasets/kerala/accommodation/room_price_observations.csv",
+      "file": "datasets/kerala/accommodation/kerala_accommodation_tariffs.csv",
       "format": "CSV",
       "category": "accommodation",
       "geography": {
@@ -593,10 +606,11 @@
       "source_registry_status": "individual_listing_sources_need_review",
       "data_period": "Observed 2026-12-26",
       "record_counts": {
-        "observations": 6
+        "rows": 47,
+        "properties_represented": 19
       },
       "licence": "Listing site terms apply",
-      "status": "compiled",
+      "status": "present_in_uploaded_package",
       "quality": "observed_sample",
       "confidence": "low_for_regional_estimates",
       "suitable_for": [
@@ -618,12 +632,13 @@
       "update_frequency": "Recheck for each requested stay date",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": true
+      "requires_attribution": true,
+      "previous_file_reference": "datasets/kerala/accommodation/room_price_observations.csv"
     },
     {
       "dataset_id": "D15",
       "name": "Kochi Monthly Rainfall - Secondary Climate Reference",
-      "file": "datasets/kerala/climate/kochi_monthly_rainfall_secondary.csv",
+      "file": null,
       "format": "CSV",
       "category": "climate",
       "geography": {
@@ -642,7 +657,7 @@
         "monthly_records": 12
       },
       "licence": "Not stated",
-      "status": "transcribed",
+      "status": "not_present_in_latest_uploaded_package",
       "quality": "historical",
       "confidence": "medium_for_secondary_climate_context",
       "suitable_for": [
@@ -657,17 +672,19 @@
       "limitations": [
         "Secondary source, not direct IMD data.",
         "Kochi only.",
-        "Must not be generalized to all Kerala destinations."
+        "Must not be generalized to all Kerala destinations.",
+        "The referenced file was not present in the uploaded backend.zip snapshot; historical catalogue information is retained."
       ],
       "update_frequency": "Replace or validate against official IMD normals",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": true
+      "requires_attribution": true,
+      "previous_file_reference": "datasets/kerala/climate/kochi_monthly_rainfall_secondary.csv"
     },
     {
       "dataset_id": "D16",
       "name": "Kerala Southwest Monsoon Summary 2026",
-      "file": "datasets/kerala/climate/imd_sw_monsoon_kerala.csv",
+      "file": null,
       "format": "CSV",
       "category": "climate",
       "geography": {
@@ -682,7 +699,7 @@
         "records": 1
       },
       "licence": "Not stated",
-      "status": "transcribed",
+      "status": "not_present_in_latest_uploaded_package",
       "quality": "historical",
       "confidence": "high_for_transcription_if_checked_against_original_pdf",
       "suitable_for": [
@@ -696,12 +713,14 @@
       "limitations": [
         "One seasonal summary only.",
         "Does not provide a complete destination-level climate profile.",
-        "Must be retained as a 2026 historical observation."
+        "Must be retained as a 2026 historical observation.",
+        "The referenced file was not present in the uploaded backend.zip snapshot; historical catalogue information is retained."
       ],
       "update_frequency": "Annual monsoon report",
       "budget_usable": false,
       "rag_usable": true,
-      "requires_attribution": true
+      "requires_attribution": true,
+      "previous_file_reference": "datasets/kerala/climate/imd_sw_monsoon_kerala.csv"
     },
     {
       "dataset_id": "D17",
@@ -790,6 +809,99 @@
       "budget_usable": false,
       "rag_usable": false,
       "requires_attribution": "Unknown"
+    },
+    {
+      "dataset_id": "D20",
+      "name": "Kerala District Monthly Rainfall Normals",
+      "file": "datasets/kerala/climate/kerala_district_monthly_rainfall_normals.csv",
+      "format": "CSV",
+      "category": "climate",
+      "geography": {
+        "country": "India",
+        "state": "Kerala",
+        "granularity": "District"
+      },
+      "publisher": "India Meteorological Department",
+      "source_url": "https://imdpune.gov.in/library/public/Climate%20of%20Kerala.pdf",
+      "source_reference": "Climate of Kerala (2026), Table V, printed pages 63-64",
+      "source_registry_status": "verify_matching_registry_entry",
+      "data_period": {
+        "start": "1971",
+        "end": "2020"
+      },
+      "record_counts": {
+        "rows": 28,
+        "districts": 14,
+        "metrics": [
+          "monthly rainfall normals",
+          "average rainy days"
+        ]
+      },
+      "licence": "No explicit open-data licence identified; retain attribution and check reuse terms",
+      "status": "present_in_uploaded_package",
+      "quality": "official_values_transcribed",
+      "confidence": "high_if_checked_against_original_report",
+      "suitable_for": [
+        "Historical district-level rainfall seasonality context",
+        "Broad seasonal destination comparisons"
+      ],
+      "not_suitable_for": [
+        "Current weather forecasts",
+        "Travel-day rainfall prediction",
+        "Attraction-level microclimate estimates"
+      ],
+      "limitations": [
+        "Climatological normals are not forecasts.",
+        "Reference period is 1971-2020.",
+        "District averages do not represent every location within a district."
+      ],
+      "update_frequency": "Replace only when a newer official normal dataset is published",
+      "budget_usable": false,
+      "rag_usable": true,
+      "requires_attribution": true,
+      "companion_metadata_file": "datasets/kerala/climate/kerala_rainfall_dataset_metadata.json"
+    },
+    {
+      "dataset_id": "D21",
+      "name": "Kochi Metro GTFS Source Metadata",
+      "file": "datasets/kerala/transport/kochi_metro_dataset_metadata.json",
+      "format": "JSON metadata (not a GTFS feed)",
+      "category": "transport",
+      "geography": {
+        "country": "India",
+        "state": "Kerala",
+        "city": "Kochi"
+      },
+      "publisher": "ATLAS source research; references Kochi Metro Rail Limited",
+      "source_url": "https://corporate.kochimetro.org/open-data",
+      "source_registry_status": "verify_matching_registry_entry",
+      "data_period": null,
+      "record_counts": null,
+      "licence": "Terms of use must be reviewed before feed use or redistribution",
+      "status": "metadata_present_feed_not_downloaded_or_validated",
+      "quality": "unverified",
+      "confidence": "low_until_actual_feed_validation",
+      "suitable_for": [
+        "Tracking the official GTFS source and feed acquisition requirements"
+      ],
+      "not_suitable_for": [
+        "Journey planning",
+        "Timetable or fare answers",
+        "Claims that a current GTFS feed is locally available"
+      ],
+      "limitations": [
+        "This is metadata only, not a GTFS ZIP.",
+        "Feed contents, service dates and current validity are not verified."
+      ],
+      "budget_usable": false,
+      "rag_usable": false,
+      "requires_attribution": "Check current terms"
     }
+  ],
+  "catalog_notes": [
+    "This revision preserves all original D01-D19 records and adds D20-D21.",
+    "Legacy records whose files were absent from the latest uploaded backend.zip are retained with file=null and their previous path recorded.",
+    "D10-D14 file paths were reconciled to the actual filenames present in the uploaded package.",
+    "The catalogue is based on the uploaded ZIP snapshot; files added locally after that upload must be reconciled in a newer audit."
   ]
 }
