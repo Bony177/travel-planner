@@ -72,7 +72,12 @@ export default function Dashboard() {
   async function handleDiscover() {
     await runAction(async () => {
       const result = await discoverAttractions(tripId);
-      setAttractions(result.discovered_attractions || []);
+      setAttractions(result.approved_attractions || []);
+      setSelectedIds([]);
+      setSelectionReview(null);
+      setItinerary(null);
+      setAccommodations([]);
+      setBudget(null);
       setActiveStage(2);
     });
   }

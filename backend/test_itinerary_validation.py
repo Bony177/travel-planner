@@ -52,6 +52,19 @@ def test_valid_schedule():
     assert all(result["checks"].values())
 
 
+def test_external_arrival_and_departure_transfers_do_not_break_attraction_route_validation():
+    allocation, schedule = allocation_and_schedule()
+    activities = schedule[0]["schedule_result"]["schedule"]
+    activities.insert(0, {"type": "travel", "kind": "arrival_to_accommodation",
+        "from": "Airport", "to": "Hotel", "start_time": "07:30", "end_time": "08:00", "duration_minutes": 30})
+    activities.insert(1, {"type": "travel", "kind": "accommodation_to_attraction",
+        "from": "Hotel", "to": "Museum A", "start_time": "08:00", "end_time": "09:00", "duration_minutes": 60})
+    activities.append({"type": "travel", "kind": "attraction_to_departure",
+        "from": "Museum B", "to": "Station", "start_time": "12:30", "end_time": "13:00", "duration_minutes": 30})
+    result = validate_itinerary(allocation, schedule)
+    assert result["is_valid"] is True
+
+
 @pytest.mark.parametrize(
     ("mutation", "check_name"),
     [

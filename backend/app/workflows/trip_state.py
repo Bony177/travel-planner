@@ -42,6 +42,10 @@ class TripGraphState(TypedDict, total=False):
     accommodation_selection_input: dict[str, Any]
     accommodation_selection_status: str
 
+    # Arrival and departure routes
+    journey_routes: dict[str, dict[str, Any]]
+    journey_constraints: list[dict[str, Any]]
+
     # Budget and validation
     budget_breakdown: dict[str, Any]
     validation: dict[str, Any]

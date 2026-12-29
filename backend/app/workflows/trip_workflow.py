@@ -16,6 +16,7 @@ from app.agents.travel_research_agent import TravelResearchAgent
 from app.engines.budget_calculation import calculate_trip_budget
 from app.engines.day_allocation import allocate_days
 from app.engines.itinerary_validation import validate_itinerary
+from app.engines.journey_intelligence import apply_journey_intelligence, resolve_journey_location
 from app.engines.location_grouping import group_locations
 from app.engines.location_validation import validate_locations
 from app.engines.opening_hours import validate_day_schedule
@@ -175,6 +176,18 @@ def _build_nodes(research_agent, accommodation_agent, engines):
                          if (x.get("place_id") or x.get("name")) == key), None)
         if selected is None: raise ValueError("Accommodation must be selected from recommendations.")
         return {"selected_accommodation": selected, "accommodation_selection_status": "confirmed"}
+    def plan_arrival_departure(s):
+        p = TripPreferences.model_validate(s["preferences"])
+        result = engines["journey"](
+            s.get("daily_itinerary", []),
+            arrival=p.journey_location("arrival"),
+            departure=p.journey_location("departure"),
+            selected_accommodation=s.get("selected_accommodation"),
+            trip_start_date=p.start_date,
+            resolve_location=engines["resolve_journey_location"],
+            route_fn=engines["route"],
+        )
+        return {**result, "warnings": [*s.get("warnings", []), *result.get("warnings", [])]}
     def budget(s):
         p = TripPreferences.model_validate(s["preferences"])
         distance = sum(float(r.get("total_distance_km") or 0) for r in s.get("routes_by_day", {}).values())
@@ -206,12 +219,20 @@ def _build_nodes(research_agent, accommodation_agent, engines):
                 "warnings": [*s.get("warnings", []), *breakdown.get("cost_warnings", [])]}
     def validation(s):
         p = TripPreferences.model_validate(s["preferences"])
-        return {"validation": engines["itinerary_validation"](
+        result = engines["itinerary_validation"](
             allocation_result=s["allocation"], day_schedules=s["daily_itinerary"],
             budget_result=s.get("budget_breakdown"), user_budget=p.budget,
-            opening_hours_results=s.get("opening_hours_results", []))}
+            opening_hours_results=s.get("opening_hours_results", []))
+        constraints = s.get("journey_constraints", [])
+        if constraints:
+            errors = [*result.get("errors", []), *constraints]
+            result = {**result, "is_valid": False, "errors": errors,
+                      "error_count": len(errors),
+                      "checks": {**result.get("checks", {}), "departure_time_respected": False}}
+        return {"validation": result}
     def finalize(s):
         valid = bool(s.get("validation", {}).get("is_valid"))
+        p = TripPreferences.model_validate(s["preferences"])
         result = {"trip_id": s.get("trip_id"), "research": s.get("research_result"),
                   "attractions": {"discovered": s.get("discovered_attractions", []),
                     "validated": s.get("validated_attractions", []), "approved": s.get("approved_attractions", []),
@@ -219,8 +240,13 @@ def _build_nodes(research_agent, accommodation_agent, engines):
                   "selected_attractions": s.get("selected_attractions", []), "grouping": s.get("grouping", {}),
                   "allocation": s.get("allocation", {}), "daily_itinerary": s.get("daily_itinerary", []),
                   "routes_by_day": s.get("routes_by_day", {}),
+                  "journey_routes": s.get("journey_routes", {}),
+                  "journey_constraints": s.get("journey_constraints", []),
+                  "base_daily_itinerary": s.get("base_daily_itinerary", s.get("daily_itinerary", [])),
                   "accommodation_recommendations": s.get("accommodation_recommendations", []),
                   "selected_accommodation": s.get("selected_accommodation"),
+                  "arrival": p.journey_location("arrival"),
+                  "departure": p.journey_location("departure"),
                   "budget_breakdown": s.get("budget_breakdown", {}), "validation": s.get("validation", {}),
                   "warnings": s.get("warnings", []), "is_complete": valid}
         return {"result": result, "is_complete": valid, "current_stage": "completed" if valid else "incomplete"}
@@ -237,6 +263,7 @@ def _build_nodes(research_agent, accommodation_agent, engines):
         "recommend_accommodation": _node("recommend_accommodation", accommodations),
         "human_accommodation_selection": _node("human_accommodation_selection", human_accommodation_selection),
         "process_accommodation_selection": _node("process_accommodation_selection", process_accommodation),
+        "plan_arrival_departure": _node("plan_arrival_departure", plan_arrival_departure),
         "calculate_budget": _node("calculate_budget", budget), "validate_itinerary": _node("validate_itinerary", validation),
         "finalize_trip": finalize,
     }
@@ -251,6 +278,7 @@ def build_trip_graph(research_agent: TravelResearchAgent | None = None, *,
     accommodation_agent = accommodation_agent or AccommodationAgent()
     defaults = {"validate": validate_locations, "group": group_locations, "allocate": allocate_days,
                 "route": optimize_day_route, "schedule": generate_day_schedule,
+                "journey": apply_journey_intelligence, "resolve_journey_location": resolve_journey_location,
                 "opening": validate_day_schedule, "budget": calculate_trip_budget,
                 "itinerary_validation": validate_itinerary}
     defaults.update(engines or {})
@@ -274,15 +302,16 @@ def build_trip_graph(research_agent: TravelResearchAgent | None = None, *,
         if failed:
             return "replan" if state.get("retry_count", 0) < state.get("max_retries", 2) else "exhausted"
         selection_done = state.get("accommodation_selection_status") in {"confirmed", "skipped"}
-        return "budget" if state.get("replanning") and selection_done else "accommodation"
+        return "journey" if state.get("replanning") and selection_done else "accommodation"
     graph.add_conditional_edges("check_opening_hours",
         opening_route,
         {"replan": "replan", "exhausted": "opening_hours_exhausted",
-         "budget": "calculate_budget", "accommodation": "recommend_accommodation"})
+         "journey": "plan_arrival_departure", "accommodation": "recommend_accommodation"})
     graph.add_edge("opening_hours_exhausted", "finalize_trip")
     graph.add_edge("recommend_accommodation", "human_accommodation_selection")
     graph.add_edge("human_accommodation_selection", "process_accommodation_selection")
-    graph.add_edge("process_accommodation_selection", "calculate_budget")
+    graph.add_edge("process_accommodation_selection", "plan_arrival_departure")
+    graph.add_edge("plan_arrival_departure", "calculate_budget")
     graph.add_edge("calculate_budget", "validate_itinerary")
     def validation_route(s):
         if s.get("validation", {}).get("is_valid") or s.get("retry_count", 0) >= s.get("max_retries", 2):

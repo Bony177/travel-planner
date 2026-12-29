@@ -1,6 +1,40 @@
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Literal
+
+
+class JourneyLocation(BaseModel):
+    name: str | None = None
+    location_type: Literal["airport", "railway_station", "bus_station", "other"] = "other"
+    date: str | None = None
+    expected_time: str | None = None
+    place_id: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+
+    @model_validator(mode="after")
+    def validate_location(self):
+        if not self.name and not self.place_id and (self.latitude is None or self.longitude is None):
+            raise ValueError("Provide a location name, Place ID, or both coordinates.")
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("Both latitude and longitude are required together.")
+        if self.latitude is not None and not (-90 <= self.latitude <= 90):
+            raise ValueError("Latitude must be between -90 and 90.")
+        if self.longitude is not None and not (-180 <= self.longitude <= 180):
+            raise ValueError("Longitude must be between -180 and 180.")
+        if self.date is not None:
+            from datetime import date
+            try:
+                date.fromisoformat(self.date)
+            except ValueError:
+                raise ValueError("Journey date must use YYYY-MM-DD format.") from None
+        if self.expected_time is not None:
+            from datetime import datetime
+            try:
+                datetime.strptime(self.expected_time, "%H:%M")
+            except ValueError:
+                raise ValueError("Journey time must use HH:MM format.") from None
+        return self
 
 
 class TripPreferences(BaseModel):
@@ -76,6 +110,35 @@ class TripPreferences(BaseModel):
         default=None,
         description="Trip end date when provided."
     )
+
+    arrival_location_name: str | None = None
+    arrival_location_type: Literal["airport", "railway_station", "bus_station", "other"] | None = None
+    arrival_date: str | None = None
+    arrival_time: str | None = None
+    arrival_place_id: str | None = None
+    arrival_latitude: float | None = None
+    arrival_longitude: float | None = None
+    departure_location_name: str | None = None
+    departure_location_type: Literal["airport", "railway_station", "bus_station", "other"] | None = None
+    departure_date: str | None = None
+    departure_time: str | None = None
+    departure_place_id: str | None = None
+    departure_latitude: float | None = None
+    departure_longitude: float | None = None
+
+    def journey_location(self, direction: Literal["arrival", "departure"]) -> dict | None:
+        values = {
+            "name": getattr(self, f"{direction}_location_name"),
+            "location_type": getattr(self, f"{direction}_location_type") or "other",
+            "date": getattr(self, f"{direction}_date"),
+            "expected_time": getattr(self, f"{direction}_time"),
+            "place_id": getattr(self, f"{direction}_place_id"),
+            "latitude": getattr(self, f"{direction}_latitude"),
+            "longitude": getattr(self, f"{direction}_longitude"),
+        }
+        if not any(values[key] is not None for key in ("name", "place_id", "latitude", "longitude")):
+            return None
+        return JourneyLocation.model_validate(values).model_dump()
 
     @field_validator("duration_days", "traveller_count", "adults")
     @classmethod

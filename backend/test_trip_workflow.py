@@ -70,6 +70,42 @@ def test_graph_pauses_and_resumes_at_both_user_decisions(monkeypatch):
     assert result["result"]["selected_accommodation"]["place_id"] == "hotel"
 
 
+def test_graph_integrates_arrival_and_departure_routes_after_selection(monkeypatch):
+    monkeypatch.setattr(trip_workflow, "validate_preferences", lambda x: x)
+    engines = fake_engines()
+    def route(rows):
+        return {"ordered_locations": rows, "total_distance_km": 10, "total_travel_minutes": 20,
+                "legs": [{"from": rows[0]["name"], "to": rows[-1]["name"], "distance_km": 10, "travel_minutes": 20}]}
+    def schedule(route_result):
+        locations = route_result["ordered_locations"]
+        return {"start_time": "09:00", "end_time": "10:00", "travel_minutes": 0,
+                "total_duration_minutes": 60, "warnings": [], "is_complete": True,
+                "schedule": [{"type": "visit", "location": locations[0]["name"],
+                    "place_id": locations[0]["place_id"], "start_time": "09:00", "end_time": "10:00"}]}
+    engines.update(route=route, schedule=schedule,
+                   resolve_journey_location=lambda row: row)
+    class LocatedAccommodationAgent:
+        def recommend(self, destination, request, itinerary=None):
+            return {"recommendations": [{"place_id": "hotel", "name": "Test Stay",
+                "latitude": 10.05, "longitude": 76.05}], "warnings": []}
+    graph = trip_workflow.build_trip_graph(research_agent=FakeResearchAgent(),
+        accommodation_agent=LocatedAccommodationAgent(), engines=engines, checkpointer=InMemorySaver())
+    preferences = {"destination": "Munnar", "duration_days": 1, "budget": 1000,
+        "start_date": "2027-01-01",
+        "arrival_location_name": "Airport", "arrival_latitude": 9.9, "arrival_longitude": 76.0,
+        "arrival_date": "2027-01-01", "arrival_time": "08:00",
+        "departure_location_name": "Station", "departure_latitude": 10.2, "departure_longitude": 76.2,
+        "departure_date": "2027-01-01", "departure_time": "17:00"}
+    config = trip_workflow.trip_thread_config("journey-trip")
+    graph.invoke({"trip_id": "journey-trip", "preferences": preferences}, config=config)
+    result = trip_workflow.resume_trip(graph, "journey-trip", {"place_ids": ["a"]})
+    result = trip_workflow.resume_trip(graph, "journey-trip", {"place_id": "hotel"})
+    assert set(result["journey_routes"]) == {
+        "arrival_to_accommodation", "accommodation_to_first_attraction", "last_attraction_to_departure"
+    }
+    assert result["result"]["arrival"]["name"] == "Airport"
+
+
 def test_rejects_invalid_user_selection(monkeypatch):
     monkeypatch.setattr(trip_workflow, "validate_preferences", lambda x: x)
     graph = trip_workflow.build_trip_graph(research_agent=FakeResearchAgent(),

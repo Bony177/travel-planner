@@ -305,6 +305,15 @@ def validate_itinerary(
             if activity.get("type") != "travel":
                 continue
 
+            # External journey transfers connect the trip boundary to the
+            # attraction route and are validated by their own timing checks.
+            if activity.get("kind") in {
+                "arrival_to_accommodation",
+                "accommodation_to_attraction",
+                "attraction_to_departure",
+            }:
+                continue
+
             origin = activity.get("from")
             destination = activity.get("to")
 
@@ -333,7 +342,7 @@ def validate_itinerary(
 
         travel_count = sum(
             1 for activity in activities
-            if activity.get("type") == "travel"
+            if activity.get("type") == "travel" and not activity.get("kind")
         )
         if len(visits) > 1 and travel_count != len(visits) - 1:
             errors.append({

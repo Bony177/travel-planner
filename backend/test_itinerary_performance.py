@@ -220,6 +220,7 @@ def test_itinerary_pipeline_performance_with_mocked_routes(
     try:
         state = db.query(TripState).filter(TripState.trip_id == trip_id).first()
         state.discovered_attractions = locations
+        state.approved_attractions = locations
         state.selected_place_ids = [item["place_id"] for item in locations]
         state.selection_review = {
             "valid": True,

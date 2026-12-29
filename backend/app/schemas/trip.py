@@ -1,6 +1,7 @@
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Literal
+from app.schemas.trip_preferences import JourneyLocation
 
 
 class TripCreate(BaseModel):
@@ -13,6 +14,8 @@ class TripCreate(BaseModel):
     children_ages: list[int] = Field(default_factory=list)
     start_date: str | None = None
     end_date: str | None = None
+    arrival: JourneyLocation | None = None
+    departure: JourneyLocation | None = None
     interests: list[str] = Field(default_factory=list)
     travel_style: Literal["relaxed", "balanced", "packed"] | None = None
     travel_preference: Literal["minimal", "moderate", "flexible"] | None = None
@@ -40,6 +43,8 @@ class TripUpdate(BaseModel):
     children_ages: list[int] | None = None
     start_date: str | None = None
     end_date: str | None = None
+    arrival: JourneyLocation | None = None
+    departure: JourneyLocation | None = None
     interests: list[str] | None = None
     travel_style: Literal["relaxed", "balanced", "packed"] | None = None
     travel_preference: Literal["minimal", "moderate", "flexible"] | None = None
