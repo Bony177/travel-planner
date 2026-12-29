@@ -245,8 +245,8 @@ def _build_nodes(research_agent, accommodation_agent, engines):
                   "base_daily_itinerary": s.get("base_daily_itinerary", s.get("daily_itinerary", [])),
                   "accommodation_recommendations": s.get("accommodation_recommendations", []),
                   "selected_accommodation": s.get("selected_accommodation"),
-                  "arrival": p.journey_location("arrival"),
-                  "departure": p.journey_location("departure"),
+                  "arrival": s.get("arrival", p.journey_location("arrival")),
+                  "departure": s.get("departure", p.journey_location("departure")),
                   "budget_breakdown": s.get("budget_breakdown", {}), "validation": s.get("validation", {}),
                   "warnings": s.get("warnings", []), "is_complete": valid}
         return {"result": result, "is_complete": valid, "current_stage": "completed" if valid else "incomplete"}

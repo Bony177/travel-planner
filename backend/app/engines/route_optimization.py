@@ -135,6 +135,7 @@ def optimize_day_route(
         "routes.duration",
         "routes.legs.distanceMeters",
         "routes.legs.duration",
+        "routes.polyline.encodedPolyline",
     ]
     if intermediates:
         field_mask.append("routes.optimizedIntermediateWaypointIndex")
@@ -232,4 +233,5 @@ def optimize_day_route(
         "total_distance_km": total_distance,
         "total_travel_minutes": total_travel,
         "legs": legs,
+        "encoded_polyline": route.get("polyline", {}).get("encodedPolyline"),
     }

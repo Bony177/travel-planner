@@ -9,9 +9,10 @@ import {
   selectAccommodation,
   getBudget,
 } from "../services/api";
+import MapPage from "./MapPage";
 import "./Dashboard.css";
 
-const stages = ["Preferences", "Discover", "Select", "Itinerary", "Stay", "Budget"];
+const stages = ["Preferences", "Discover", "Select", "Itinerary", "Map", "Stay", "Budget"];
 
 export default function Dashboard() {
   const [activeStage, setActiveStage] = useState(0);
@@ -107,10 +108,16 @@ export default function Dashboard() {
 
   async function handleAccommodationSelect(option) {
     await runAction(async () => {
-      await selectAccommodation(tripId, option);
+      const selection = await selectAccommodation(tripId, option);
+      setItinerary((current) => current ? {
+        ...current,
+        selected_accommodation: selection.selected_accommodation || option,
+        journey_routes: selection.journey_routes || current.journey_routes,
+        warnings: selection.warnings || current.warnings,
+      } : current);
       const result = await getBudget(tripId);
       setBudget(result.budget);
-      setActiveStage(5);
+      setActiveStage(6);
     });
   }
 
@@ -123,6 +130,10 @@ export default function Dashboard() {
     );
   }
 
+  function canOpenStage(index) {
+    return index <= activeStage || (index === 4 && Boolean(itinerary));
+  }
+
   return (
     <div className="dashboard">
       <aside className="sidebar">
@@ -133,7 +144,7 @@ export default function Dashboard() {
             <button
               key={stage}
               className={`nav-item ${activeStage === index ? "active" : ""}`}
-              onClick={() => index <= activeStage && setActiveStage(index)}
+              onClick={() => canOpenStage(index) && setActiveStage(index)}
             >
               <span>{String(index + 1).padStart(2, "0")}</span>{stage}
             </button>
@@ -155,8 +166,8 @@ export default function Dashboard() {
           {stages.map((stage, index) => (
             <button
               key={stage}
-              className={index <= activeStage ? "complete" : ""}
-              onClick={() => index <= activeStage && setActiveStage(index)}
+              className={canOpenStage(index) ? "complete" : ""}
+              onClick={() => canOpenStage(index) && setActiveStage(index)}
             >
               <span>{index + 1}</span>{stage}
             </button>
@@ -247,6 +258,10 @@ export default function Dashboard() {
         )}
 
         {activeStage === 4 && (
+          <MapPage itinerary={itinerary} trip={trip} />
+        )}
+
+        {activeStage === 5 && (
           <section className="planner-stage">
             <div className="section-heading"><div><p className="eyebrow">WHERE YOU WILL STAY</p><h2>Recommendations for your itinerary</h2></div></div>
             {accommodations.length === 0 ? <p className="empty-message">No accommodation recommendations were returned.</p> : (
@@ -274,7 +289,7 @@ export default function Dashboard() {
           </section>
         )}
 
-        {activeStage === 5 && budget && (
+        {activeStage === 6 && budget && (
           <section className="planner-stage">
             <div className="stage-heading"><p className="eyebrow">FINAL TRIP OVERVIEW</p><h1>Your {trip?.destination} journey</h1></div>
             <div className="budget-grid">

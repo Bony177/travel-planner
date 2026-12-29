@@ -305,4 +305,5 @@ def apply_journey_intelligence(
             final_day["schedule_result"]["end_time"] = route_end.strftime("%H:%M")
 
     return {"daily_itinerary": days, "base_daily_itinerary": daily_itinerary or [],
+            "arrival": resolved.get("arrival"), "departure": resolved.get("departure"),
             "journey_routes": routes, "journey_constraints": constraints, "warnings": warnings}

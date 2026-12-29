@@ -75,6 +75,7 @@ def test_routes_api_returns_valid_structured_route():
             {"distanceMeters": 4000, "duration": "480s"},
         ],
         "optimizedIntermediateWaypointIndex": [0],
+        "polyline": {"encodedPolyline": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"},
     }
     http_post = Mock(return_value=_mock_response(route))
 
@@ -91,6 +92,9 @@ def test_routes_api_returns_valid_structured_route():
     assert result["total_travel_minutes"] == pytest.approx(
         sum(leg["travel_minutes"] for leg in result["legs"])
     )
+    assert result["encoded_polyline"] == "_p~iF~ps|U_ulLnnqC_mqNvxq`@"
+    field_mask = http_post.call_args.kwargs["headers"]["X-Goog-FieldMask"]
+    assert "routes.polyline.encodedPolyline" in field_mask
     http_post.assert_called_once()
 
 

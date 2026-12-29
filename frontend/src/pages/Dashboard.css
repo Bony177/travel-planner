@@ -9,7 +9,7 @@
 .dashboard-main { flex:1; padding:0 55px 50px; min-width:0; }
 .topbar { height:85px; border-bottom:1px solid #292929; display:flex; align-items:center; justify-content:space-between; font-size:10px; letter-spacing:2px; color:#999; }
 .profile { width:35px;height:35px;display:grid;place-items:center;background:#ff5722;color:white;border-radius:50%;font-weight:bold; }
-.progress { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; margin:28px 0; }
+.progress { display:grid; grid-template-columns:repeat(7,1fr); gap:8px; margin:28px 0; }
 .progress button { border:0;border-top:2px solid #333;background:transparent;color:#777;padding-top:10px;text-align:left;font-size:10px;cursor:pointer; }
 .progress button.complete { border-top-color:#ff5722;color:#ddd; }.progress button span { color:#ff5722;margin-right:6px; }
 .planner-stage { max-width:1180px;margin:0 auto; }.stage-heading { padding:55px 0 35px; }.stage-heading h1,.destination-hero h1 { font-size:clamp(38px,5vw,68px);letter-spacing:-3px;margin:12px 0; }

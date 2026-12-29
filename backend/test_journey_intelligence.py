@@ -34,6 +34,8 @@ def test_all_three_transfer_routes_and_day_one_travel_are_included():
     assert set(result["journey_routes"]) == {
         "arrival_to_accommodation", "accommodation_to_first_attraction", "last_attraction_to_departure"
     }
+    assert result["arrival"]["latitude"] == 9.9
+    assert result["departure"]["longitude"] == 76.0
     schedule = result["daily_itinerary"][0]["schedule_result"]["schedule"]
     assert [row.get("kind") for row in schedule[:2]] == ["arrival_to_accommodation", "accommodation_to_attraction"]
     assert next(row for row in schedule if row.get("place_id") == "a")["start_time"] == "09:30"
