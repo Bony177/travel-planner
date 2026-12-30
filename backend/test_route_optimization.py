@@ -116,8 +116,8 @@ def test_parse_duration_supports_google_strings_and_objects():
 
 
 @pytest.mark.skipif(
-    not os.getenv("GOOGLE_MAPS_API_KEY"),
-    reason="Google Maps API key is not configured",
+    os.getenv("ATLAS_RUN_LIVE_ROUTES_TESTS") != "true",
+    reason="Live Google Routes test requires explicit ATLAS_RUN_LIVE_ROUTES_TESTS=true",
 )
 def test_real_google_routes_api():
     result = optimize_day_route(

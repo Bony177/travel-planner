@@ -80,6 +80,8 @@ def _log_itinerary_performance(metrics: dict) -> None:
         f"Selected attractions: {metrics.get('selected_attraction_count', 0)}",
         f"Geographical clusters: {metrics.get('geographical_cluster_count', 0)}",
         f"Google Routes API calls: {metrics.get('google_routes_api_calls', 0)}",
+        f"Route cache hits: {metrics.get('route_cache_hits', 0)}",
+        f"Route cache misses: {metrics.get('route_cache_misses', 0)}",
         f"External API retries: {metrics.get('external_api_retries', 0)}",
         f"Database queries: {metrics.get('database_query_count', 0)}",
         f"Gemini calls: {metrics.get('gemini_calls', 0)}",
